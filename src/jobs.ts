@@ -2,6 +2,7 @@ import { localDate, sessionOn } from './calendar.ts';
 import { fetchFred } from './feeds/fred.ts';
 import { FeedDown, fetchChart, fetchShares, type Chart } from './feeds/yahoo.ts';
 import { YAHOO, readMarket, type Deps } from './prices.ts';
+import { DATA_DUBAI, importDubai } from './property/dubai.ts';
 import { agrees, cleanBars } from './rules.ts';
 import { closesBefore, dispute, log, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
 import type { Instrument, Market } from './types.ts';
@@ -53,8 +54,9 @@ async function sp500({ db, fetch, fredKey }: Deps): Promise<void> {
 }
 
 export async function dailyJob(d: Deps): Promise<void> {
-  // One source failing must not stop the next.
-  for (const [source, step] of [[YAHOO, rupee], [FRED, sp500]] as const) {
+  await prune(d.db, d.now() - 90 * 86_400_000);
+  // One source failing must not stop the next. Dubai's file is the heaviest, so it goes last.
+  for (const [source, step] of [[YAHOO, rupee], [FRED, sp500], [DATA_DUBAI, importDubai]] as const) {
     try {
       await step(d);
     } catch (e) {
@@ -62,7 +64,6 @@ export async function dailyJob(d: Deps): Promise<void> {
       await log(d.db, 'daily', source, false, e instanceof Error ? e.message : String(e));
     }
   }
-  await prune(d.db, d.now() - 90 * 86_400_000);
 }
 
 /** The keys are the schedules in wrangler.jsonc, in UTC. Each runs again two hours later to catch what the first run missed. */

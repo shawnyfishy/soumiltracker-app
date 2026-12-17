@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "wrangler dev --port 4321",
     "test": "vitest run",
+    "import:india": "node scripts/import-property.mjs india",
+    "import:abudhabi": "node scripts/import-property.mjs abuDhabi",
     "check": "wrangler types --include-env=false && tsc --noEmit"
   },
   "devDependencies": {

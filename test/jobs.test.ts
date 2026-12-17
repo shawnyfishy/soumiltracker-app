@@ -277,7 +277,7 @@ describe('the daily check', () => {
     await spx(6974.08);
     await dailyJob(d);
     const L = await checks(db, 9);
-    expect(L.map(c => c.ok).sort()).toEqual([false, true]);
+    expect(L.map(c => [c.source, c.ok]).sort()).toEqual([['Data Dubai', true], ['St. Louis Fed', true], ['Yahoo Finance', false]]);
     expect(L.some(c => c.detail === 'old')).toBe(false);
     expect((await rates(db)).AED.rate).toBeCloseTo(0.99115, 5);
   });

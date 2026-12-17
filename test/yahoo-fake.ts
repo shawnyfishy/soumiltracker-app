@@ -1,4 +1,4 @@
-import { json } from './fixtures.ts';
+import { json, text } from './fixtures.ts';
 
 // A stand-in for the outside world that answers with the real responses saved on 17 December 2026.
 
@@ -18,6 +18,7 @@ const YEAR: Record<string, string> = {
 };
 
 async function answer(url: URL): Promise<any> {
+  if (url.hostname === 'raw.githubusercontent.com') return text('dubai/' + url.pathname.split('/').at(-1)!);
   if (url.hostname === 'api.stlouisfed.org') return { observations: [{ date: '2026-12-17', value: '.' }, { date: '2026-12-16', value: '6974.08' }] };
   if (url.pathname === '/v1/finance/search') {
     const q = url.searchParams.get('q')!.toLowerCase();
@@ -56,6 +57,10 @@ export function fakeYahoo(): Fake {
       if (status) return new Response('no', { status: status[1] as number });
       let body = await answer(url);
       for (const [, how] of hits) body = (how as Edit)(body, url);
+      if (typeof body === 'string') { // a file, which answers "not changed" to anyone who already has it
+        const ETag = `"${[...body].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)}"`;
+        return new Headers(init?.headers).get('If-None-Match') === ETag ? new Response(null, { status: 304 }) : new Response(body, { headers: { ETag } });
+      }
       return body ? Response.json(body) : new Response('not found', { status: 404 });
     }) as typeof fetch,
   };

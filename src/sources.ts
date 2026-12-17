@@ -1,5 +1,6 @@
 import { lastSession } from './calendar.ts';
 import { YAHOO, type Deps } from './prices.ts';
+import { overdue } from './property/manual.ts';
 import { newestChecks, periods, rates, type Quote } from './store.ts';
 import { MARKETS, type Market } from './types.ts';
 
@@ -34,9 +35,11 @@ export async function sources(d: Deps, list: Quote[], market: Map<string, Market
     if (latest < want.date && d.now() > want.open + 3600_000) return { latest, asOf, state: 'late', note: `Nothing yet for ${short(want.date)}` };
     return { latest, asOf, state: 'ok', note: '' };
   };
-  const homes = (key: string): Pick<SourceRow, 'latest' | 'asOf' | 'state' | 'note'> => {
+  const homes = (key: 'dubai' | 'india' | 'abuDhabi'): Pick<SourceRow, 'latest' | 'asOf' | 'state' | 'note'> => {
     const latest = through.get(key) ?? null;
-    return { latest, asOf: null, state: latest ? 'ok' : 'waiting', note: latest ? '' : 'Not loaded yet' };
+    if (!latest) return { latest, asOf: null, state: 'waiting', note: 'Not loaded yet' };
+    const late = overdue(key, latest, new Date(d.now()).toISOString().slice(0, 10));
+    return { latest, asOf: null, state: late ? 'late' : 'ok', note: late ? 'Overdue' : '' };
   };
 
   const fed = log.find(c => c.job === 'sp500'), day = fed?.detail.match(/\d{4}-\d\d-\d\d/)?.[0];

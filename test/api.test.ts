@@ -157,6 +157,14 @@ describe('where the numbers come from', () => {
     d = { ...d, fredKey: undefined };
     expect((await of('USA shares and indexes')).check).toBe('St. Louis Fed, once its free key is added');
   });
+  test('homes show their period, and say overdue when the next report is late', async () => {
+    at('2026-12-17T04:00Z');
+    await putBlob(db, 'property:india', '{"through":"2026-09-30"}');
+    expect(await of('India homes')).toMatchObject({ state: 'ok', latest: '2026-09-30', note: '' });
+    expect(await of('Abu Dhabi homes')).toMatchObject({ state: 'waiting', latest: null });
+    at('2027-03-01T04:00Z');
+    expect(await of('India homes')).toMatchObject({ state: 'late', latest: '2026-09-30', note: 'Overdue' });
+  });
   test('exchange rates show their date', async () => {
     at('2026-12-17T04:00Z');
     await dailyJob(d);
@@ -177,7 +185,7 @@ describe('the part that rarely changes', () => {
     expect(b.history['QNBK.QA'].length).toBe(244);
     expect(b.usual['QNBK.QA']).toBeGreaterThan(1e6);
     expect(b.rates).toEqual({ USD: 3.64, AED: expect.closeTo(0.99115, 5), INR: expect.closeTo(0.039444, 6), date: '2026-12-17' });
-    expect(b.property).toEqual({ dubai: null, india: { x: 1 }, abuDhabi: null });
+    expect(b.property).toEqual({ dubai: expect.objectContaining({ through: '2026-11' }), india: { x: 1 }, abuDhabi: null });
   });
   test('an empty app still answers', async () => {
     at('2026-12-17T10:40Z');
