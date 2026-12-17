@@ -39,10 +39,16 @@ export function change(price: number, saved: Close[], m: Market, session: string
   return { pct: percent(price, last.close), since: last.date === previousSession(m, session).date ? null : last.date };
 }
 
+/** Two readings a few minutes apart count as the same price when they are within 2%. */
+export const sameAs = (a: number, b: number) => Math.abs(percent(a, b)) <= 2;
+
 export type Expected = {
   symbol: string; currency: string; market: Market; session: string; kind: 'share' | 'index';
   previous: number | null;
+  /** A price we did not believe, and when we first read it. */
   held: { price: number; at: number } | null;
+  /** When this reading was made. After the close the price keeps its own time, so that cannot be used. */
+  readAt: number;
 };
 
 /** Every reading passes through here before it can reach the screen. */
@@ -55,9 +61,11 @@ export function judge(r: Reading, x: Expected): { state: State; reason: string }
   if (x.kind === 'share' && r.volume === 0) return { state: 'late', reason: 'It has not traded yet in this session' };
   if (x.previous !== null) {
     const move = Math.abs(percent(r.price, x.previous));
-    const confirmed = x.held !== null && r.asOf - x.held.at >= SECOND_READING_AFTER && Math.abs(percent(r.price, x.held.price)) <= 2;
-    if (move > LIMIT[x.market] && !confirmed)
+    if (move > LIMIT[x.market]) {
+      if (x.held && sameAs(r.price, x.held.price) && x.readAt - x.held.at >= SECOND_READING_AFTER)
+        return { state: 'ok', reason: 'An unusually large move. The company may have split its shares or issued bonus shares.' };
       return { state: 'checking', reason: `The new price is ${move.toFixed(1)}% away from the last close, so it is being checked` };
+    }
   }
   return { state: 'ok', reason: '' };
 }

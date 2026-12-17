@@ -53,7 +53,7 @@ describe('judging a price before it is shown', () => {
   const at = Date.parse('2026-12-17T10:40Z');
   const reading = async (edit: Partial<Reading> = {}): Promise<Reading> =>
     ({ ...parseSpark(await json('spark-qatar-1d-5m.json'), 'Asia/Qatar').get('QNBK.QA')!, asOf: at, ...edit });
-  const want = { symbol: 'QNBK.QA', currency: 'QAR', market: 'Qatar', session: '2026-12-17', kind: 'share', previous: 18.68, held: null } as const;
+  const want = { symbol: 'QNBK.QA', currency: 'QAR', market: 'Qatar', session: '2026-12-17', kind: 'share', previous: 18.68, held: null, readAt: at } as const;
   const up = (pct: number) => 18.68 * (1 + pct / 100);
 
   test('a normal price is ok', async () => expect(judge(await reading(), want).state).toBe('ok'));
@@ -80,6 +80,18 @@ describe('judging a price before it is shown', () => {
   test('a second reading that is somewhere else entirely is held again', async () => {
     const held = { price: up(40), at: at - 60 * 60_000 };
     expect(judge(await reading({ price: up(16.1) }), { ...want, held }).state).toBe('checking');
+  });
+  test('after the close the price keeps its time, so what counts is when we read it', async () => {
+    const held = { price: up(16.1), at };
+    const again = await reading({ price: up(16.1) });
+    expect(judge(again, { ...want, held, readAt: at + 2 * 3600_000 }).state).toBe('ok');
+    expect(judge(again, { ...want, held, readAt: at + 60_000 }).state).toBe('checking');
+  });
+  test('a huge move that was confirmed is shown with a warning', async () => {
+    const held = { price: up(-40), at: at - 5 * 60_000 };
+    expect(judge(await reading({ price: up(-40) }), { ...want, held })).toEqual({
+      state: 'ok', reason: 'An unusually large move. The company may have split its shares or issued bonus shares.',
+    });
   });
   test('the first price ever seen has nothing to be compared with, so it is ok', async () => {
     expect(judge(await reading(), { ...want, previous: null }).state).toBe('ok');

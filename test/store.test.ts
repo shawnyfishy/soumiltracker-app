@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { INDEXES, START } from '../src/list.ts';
 import {
-  blob, checks, claim, closesBefore, follow, followed, log, putBlob, quotes, rates, rebuild, saveCloses, saveQuotes, saveRates,
+  blob, checks, claim, closesBefore, conditions, follow, followed, log, mark, putBlob, quotes, rates, rebuild, saveCloses, saveQuotes, saveRates,
   setStars, stars, unfollow, type QuoteRow,
 } from '../src/store.ts';
 import { counted, emptyDb } from './db.ts';
@@ -195,4 +195,25 @@ test('blobs and the log', async () => {
   await log(db, 'qatar', 'Yahoo Finance', false, 'first');
   await log(db, 'qatar', 'Yahoo Finance', true, 'second');
   expect((await checks(db, 1))[0]).toMatchObject({ job: 'qatar', source: 'Yahoo Finance', ok: true, detail: 'second', at: expect.any(Number) });
+});
+
+describe('marking a price', () => {
+  const bad = { symbol: 'QNBK.QA', state: 'checking', reason: 'why', held: { price: 30, at: 9 }, at: 9, last: null } as const;
+  test('changes its condition and leaves the price on screen alone', async () => {
+    await saveQuotes(db, [quote()]);
+    await mark(db, [bad]);
+    expect(await quotes(db)).toEqual([quote({ state: 'checking', reason: 'why', held: { price: 30, at: 9 }, fetchedAt: 9 })]);
+    expect((await conditions(db, ['QNBK.QA', 'X'])).get('QNBK.QA')).toEqual({ session: '2026-12-17', state: 'checking', reason: 'why', held: { price: 30, at: 9 } });
+  });
+  test('shows the last saved close when there was no price yet', async () => {
+    await mark(db, [{ ...bad, last: { date: '2026-12-16', close: 18.68, at: 5 } }]);
+    expect(await quotes(db)).toEqual([quote({
+      session: '2026-12-16', price: 18.68, first: null, high: null, low: null, volume: null, points: [], asOf: 5, fetchedAt: 9,
+      state: 'checking', reason: 'why', held: { price: 30, at: 9 },
+    })]);
+  });
+  test('with neither a price nor a close there is nothing to show', async () => {
+    await mark(db, [bad]);
+    expect(await quotes(db)).toEqual([]);
+  });
 });

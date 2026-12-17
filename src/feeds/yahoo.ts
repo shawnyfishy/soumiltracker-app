@@ -90,20 +90,17 @@ export function parseChart(body: unknown): Chart {
   };
 }
 
-const ZONES: [string, string][] = [['.QA', 'Asia/Qatar'], ['.AE', 'Asia/Dubai'], ['.NS', 'Asia/Kolkata']];
-const zoneFor = (symbol: string) => ZONES.find(([end]) => symbol.endsWith(end))?.[1] ?? 'America/New_York';
-
-async function many<T>(symbols: string[], query: string, parse: (body: unknown, zone: string) => Map<string, T>, f: typeof fetch) {
+async function many<T>(symbols: string[], query: string, parse: (body: unknown, zone: string) => Map<string, T>, f: typeof fetch, zone: string) {
   const groups: string[][] = [];
   for (let i = 0; i < symbols.length; i += PER_REQUEST) groups.push(symbols.slice(i, i + PER_REQUEST));
   const answers = await Promise.all(groups.map(async g =>
-    parse(await get(SOURCE, `${HOST}/v7/finance/spark?${query}&symbols=${g.map(encodeURIComponent).join(',')}`, f), zoneFor(g[0]))));
+    parse(await get(SOURCE, `${HOST}/v7/finance/spark?${query}&symbols=${g.map(encodeURIComponent).join(',')}`, f), zone)));
   return new Map(answers.flatMap(a => [...a]));
 }
 
-/** All symbols must belong to one market, because dates are read in that market's time zone. */
-export const fetchShares = (symbols: string[], f: typeof fetch) => many(symbols, 'range=1d&interval=5m', parseSpark, f);
-export const fetchDaily = (symbols: string[], f: typeof fetch) => many(symbols, 'range=5d&interval=1d', parseDaily, f);
+/** Dates are read in `zone`, so all symbols must belong to one market. */
+export const fetchShares = (symbols: string[], f: typeof fetch, zone: string) => many(symbols, 'range=1d&interval=5m', parseSpark, f, zone);
+export const fetchDaily = (symbols: string[], f: typeof fetch, zone: string) => many(symbols, 'range=5d&interval=1d', parseDaily, f, zone);
 
 export async function fetchChart(symbol: string, range: '1d' | '1y', f: typeof fetch): Promise<Chart> {
   const query = range === '1d' ? 'range=1d&interval=5m' : 'range=1y&interval=1d&events=split';

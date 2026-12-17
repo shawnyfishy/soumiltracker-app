@@ -91,13 +91,13 @@ describe('asking Yahoo', () => {
       asked.push(new URL(url).searchParams.get('symbols')!.split(',').length);
       return Response.json(body);
     }) as unknown as typeof fetch;
-    await fetchShares(Array.from({ length: 45 }, (_, i) => `S${i}.QA`), f);
+    await fetchShares(Array.from({ length: 45 }, (_, i) => `S${i}.QA`), f, 'Asia/Qatar');
     expect(asked).toEqual([20, 20, 5]);
   });
   test('no shares make no request', async () => {
     const f = (async () => { throw new Error('should not be called'); }) as unknown as typeof fetch;
-    expect((await fetchShares([], f)).size).toBe(0);
-    expect((await fetchDaily([], f)).size).toBe(0);
+    expect((await fetchShares([], f, 'Asia/Qatar')).size).toBe(0);
+    expect((await fetchDaily([], f, 'Asia/Qatar')).size).toBe(0);
   });
   test('index names are written safely in the address, and every request says what is asking', async () => {
     const seen: [string, string | null][] = [];
@@ -113,20 +113,20 @@ describe('asking Yahoo', () => {
     expect(seen.every(s => s[1])).toBe(true);
   });
   test('a refusal says which source and why', async () => {
-    const e = await fetchShares(['QNBK.QA'], answer({}, 429)).catch(e => e);
+    const e = await fetchShares(['QNBK.QA'], answer({}, 429), 'Asia/Qatar').catch(e => e);
     expect(e).toBeInstanceOf(FeedDown);
     expect(e).toMatchObject({ source: 'Yahoo Finance', status: 429 });
   });
   test('no answer, or a web page instead of data, counts as down', async () => {
     const gone = (async () => { throw new TypeError('network'); }) as unknown as typeof fetch;
-    await expect(fetchShares(['QNBK.QA'], gone)).rejects.toThrow(FeedDown);
+    await expect(fetchShares(['QNBK.QA'], gone, 'Asia/Qatar')).rejects.toThrow(FeedDown);
     const page = (async () => new Response('<html>')) as typeof fetch;
     await expect(fetchChart('QNBK.QA', '1y', page)).rejects.toThrow(FeedDown);
   });
   test('gives up after 6 seconds', async () => {
     let signal: AbortSignal | null | undefined;
     const f = (async (_: string, init?: RequestInit) => { signal = init?.signal; return new Response('{}'); }) as unknown as typeof fetch;
-    await fetchShares(['QNBK.QA'], f).catch(() => {});
+    await fetchShares(['QNBK.QA'], f, 'Asia/Qatar').catch(() => {});
     expect(signal).toBeInstanceOf(AbortSignal);
   });
 });

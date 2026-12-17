@@ -83,6 +83,33 @@ export async function quotes(db: D1Database): Promise<QuoteRow[]> {
   return results.map(r => ({ ...r, points: JSON.parse(r.points), held: r.held && JSON.parse(r.held) }));
 }
 
+export type Condition = { session: string; state: State; reason: string; held: { price: number; at: number } | null };
+/** The state of each price, without its line through the day. */
+export async function conditions(db: D1Database, symbols: string[]): Promise<Map<string, Condition>> {
+  const { results } = await db.prepare('SELECT symbol, session, state, reason, held FROM quotes WHERE symbol IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(symbols)).all<any>();
+  return new Map(results.map(({ symbol, ...r }) => [symbol, { ...r, held: r.held && JSON.parse(r.held) }]));
+}
+
+export type Mark = {
+  symbol: string; state: State; reason: string; held: Condition['held']; at: number;
+  /** Shown only when there is no price on screen yet. */
+  last: { date: string; close: number; at: number } | null;
+};
+/** Changes what we say about a price and leaves the price on screen as it was. */
+export async function mark(db: D1Database, rows: Mark[]): Promise<void> {
+  if (!rows.length) return;
+  await db.prepare(`
+    INSERT INTO quotes (symbol, session, price, points, as_of, fetched_at, state, reason, held)
+    SELECT value ->> 'symbol', coalesce(value ->> '$.last.date', ''), coalesce(value ->> '$.last.close', 0), '[]',
+      coalesce(value ->> '$.last.at', 0), value ->> 'at', value ->> 'state', value ->> 'reason', value ->> 'held'
+    FROM json_each(?1)
+    WHERE value ->> '$.last.close' IS NOT NULL OR value ->> 'symbol' IN (SELECT symbol FROM quotes)
+    ON CONFLICT (symbol) DO UPDATE SET
+      state = excluded.state, reason = excluded.reason, held = excluded.held, fetched_at = excluded.fetched_at`)
+    .bind(JSON.stringify(rows)).run();
+}
+
 /** The newest `n` closes before `date` for each symbol, oldest first. A symbol with none gets an empty list. */
 export async function closesBefore(db: D1Database, symbols: string[], date: string, n: number): Promise<Map<string, Close[]>> {
   const out = new Map<string, Close[]>(symbols.map(s => [s, []]));
@@ -153,4 +180,25 @@ export async function putBlob(db: D1Database, key: string, body: string): Promis
 }
 export async function blob(db: D1Database, key: string): Promise<string | null> {
   return db.prepare('SELECT body FROM blobs WHERE key = ?1').bind(key).first<string>('body');
+}
+
+/**
+ * Another source says the close for `date` is different. It goes, so nothing is worked out from it,
+ * and if it is the price on screen, the close before it is shown instead.
+ */
+export async function dispute(db: D1Database, symbol: string, date: string, reason: string): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM closes WHERE symbol = ?1 AND date = ?2').bind(symbol, date),
+    db.prepare(`
+      UPDATE quotes SET state = 'checking', reason = ?3, held = NULL WHERE symbol = ?1 AND session = ?2`).bind(symbol, date, reason),
+    db.prepare(`
+      UPDATE quotes SET points = '[]', first = NULL, high = NULL, low = NULL, volume = NULL,
+        (session, price) = (SELECT date, close FROM closes WHERE symbol = ?1 AND date < ?2 ORDER BY date DESC LIMIT 1)
+      WHERE symbol = ?1 AND session = ?2 AND EXISTS (SELECT 1 FROM closes WHERE symbol = ?1 AND date < ?2)`).bind(symbol, date),
+  ]);
+}
+
+/** Forgets log lines older than `before`. */
+export async function prune(db: D1Database, before: number): Promise<void> {
+  await db.prepare('DELETE FROM checks WHERE at < ?1').bind(before).run();
 }
