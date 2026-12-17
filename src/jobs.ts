@@ -1,6 +1,6 @@
 import { localDate, sessionOn } from './calendar.ts';
 import { fetchFred } from './feeds/fred.ts';
-import { FeedDown, fetchChart, fetchShares } from './feeds/yahoo.ts';
+import { FeedDown, fetchChart, fetchShares, type Chart } from './feeds/yahoo.ts';
 import { YAHOO, readMarket, type Deps } from './prices.ts';
 import { agrees, cleanBars } from './rules.ts';
 import { closesBefore, dispute, log, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
@@ -19,8 +19,8 @@ export async function closeJob(d: Deps, markets: Market[]): Promise<void> {
 }
 
 /** Saves one year of closes for one share and returns how many. Today counts only once the market has closed. */
-export async function loadHistory(d: Deps, i: Instrument): Promise<number> {
-  const { bars } = await fetchChart(i.symbol, '1y', d.fetch), today = localDate(i.market, d.now()), session = sessionOn(i.market, today);
+export async function loadHistory(d: Deps, i: Instrument, chart?: Chart): Promise<number> {
+  const { bars } = chart ?? await fetchChart(i.symbol, '1y', d.fetch), today = localDate(i.market, d.now()), session = sessionOn(i.market, today);
   const done = cleanBars(bars).filter(b => b.date < today || (b.date === today && session !== null && d.now() >= session.close));
   await saveCloses(d.db, done.map(b => ({ ...b, symbol: i.symbol, source: YAHOO })));
   await rebuild(d.db, i.market);
@@ -46,10 +46,10 @@ async function sp500({ db, fetch, fredKey }: Deps): Promise<void> {
   const after = new Date(Date.parse(theirs.date) + 86_400_000).toISOString().slice(0, 10);
   const ours = (await closesBefore(db, [SP500], after, 1)).get(SP500)!.at(-1);
   if (ours?.date !== theirs.date) return log(db, 'daily', FRED, true, `Nothing new to compare. The newest figure there is for ${theirs.date}`);
-  if (agrees(ours.close, theirs.close)) return log(db, 'daily', FRED, true, `S&P 500 close for ${ours.date} matches: ${theirs.close}`);
+  if (agrees(ours.close, theirs.close)) return log(db, 'sp500', FRED, true, `S&P 500 close for ${ours.date} matches: ${theirs.close}`);
   await dispute(db, SP500, ours.date, 'Two sources disagree');
   await rebuild(db, 'USA');
-  await log(db, 'daily', FRED, false, `S&P 500 close for ${ours.date} differs: ${ours.close} here, ${theirs.close} at the St. Louis Fed`);
+  await log(db, 'sp500', FRED, false, `S&P 500 close for ${ours.date} differs: ${ours.close} here, ${theirs.close} at the St. Louis Fed`);
 }
 
 export async function dailyJob(d: Deps): Promise<void> {

@@ -14,17 +14,25 @@ const CHART: Record<string, string> = {
 };
 const YEAR: Record<string, string> = {
   'QNBK.QA': 'chart-QNBK.QA-1y-1d.json', 'EMAAR.AE': 'chart-EMAAR.AE-1y-1d.json', 'RELIANCE.NS': 'chart-RELIANCE.NS-1y-1d.json',
-  NVDA: 'chart-NVDA-1y-1d.json', NFLX: 'chart-NFLX-2y-1d-split.json',
+  'ARMX.AE': 'chart-ARMX.AE-1y-1d.json', NVDA: 'chart-NVDA-1y-1d.json', NFLX: 'chart-NFLX-2y-1d-split.json',
 };
 
 async function answer(url: URL): Promise<any> {
   if (url.hostname === 'api.stlouisfed.org') return { observations: [{ date: '2026-12-17', value: '.' }, { date: '2026-12-16', value: '6974.08' }] };
+  if (url.pathname === '/v1/finance/search') {
+    const q = url.searchParams.get('q')!.toLowerCase();
+    return json(q === 'aramex' ? 'search-aramex.json' : 'search-coca-cola.json');
+  }
   if (url.pathname === '/v7/finance/spark') {
     const want = url.searchParams.get('symbols')!.split(','), daily = url.searchParams.get('interval') === '1d';
     if (want.length > 20) return null;
     const files = daily ? ['spark-qatar-1mo-1d.json', 'spark-indexes-5d-1d.json', 'spark-fx-1mo-1d.json'] : SPARK.filter(([end]) => want.some(s => end.test(s))).map(([, f]) => f);
     const rows = (await Promise.all(files.map(f => json(f)))).flatMap(b => b.spark.result);
     const seen = new Map(rows.map(r => [r.symbol, r]));
+    for (const s of want) { // a share saved only as a full chart
+      const c = !daily && !seen.has(s) && s === 'ARMX.AE' ? (await json(YEAR[s])).chart.result[0] : null;
+      if (c) seen.set(s, { symbol: s, response: [{ meta: c.meta, timestamp: [], indicators: { quote: [{}] } }] });
+    }
     return { spark: { result: want.map(s => seen.get(s)).filter(Boolean), error: null } };
   }
   const symbol = decodeURIComponent(url.pathname.split('/').at(-1)!);

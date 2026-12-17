@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { localDate, nextChange, phase, previousSession, sessionOn } from '../src/calendar.ts';
+import { lastSession, localDate, nextChange, phase, previousSession, sessionOn } from '../src/calendar.ts';
 import { HOLIDAYS } from '../src/holidays.ts';
 import { MARKETS } from '../src/types.ts';
 
@@ -59,6 +59,13 @@ describe('previousSession and nextChange', () => {
   test('before the opening, it opens today', () => {
     expect(nextChange('India', z('2026-12-17T03:00Z'))).toEqual({ kind: 'opens', at: z('2026-12-17T03:45Z'), unless: null });
   });
+});
+
+test('lastSession is today once it has opened, and the one before until then', () => {
+  expect(lastSession('Qatar', z('2026-12-17T06:30Z')).date).toBe('2026-12-17');
+  expect(lastSession('Qatar', z('2026-12-17T06:29Z')).date).toBe('2026-12-16');
+  expect(lastSession('Qatar', z('2026-12-19T12:00Z')).date).toBe('2026-12-17');
+  expect(lastSession('USA', z('2026-12-18T03:00Z')).date).toBe('2026-12-17'); // early Friday in Doha
 });
 
 test('localDate is the date at the exchange', () => {

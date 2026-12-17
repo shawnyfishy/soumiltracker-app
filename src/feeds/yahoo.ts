@@ -14,7 +14,11 @@ export type Reading = {
   volume: number | null; first: number | null; high: number | null; low: number | null;
   points: [number, number][];
 };
-export type Chart = { reading: Reading; bars: RawBar[]; splits: { date: string; ratio: number }[] };
+export type Chart = {
+  name: string; type: string; exchange: string;
+  reading: Reading;
+  bars: RawBar[]; splits: { date: string; ratio: number }[];
+};
 
 const SOURCE = 'Yahoo Finance';
 const HOST = 'https://query1.finance.yahoo.com';
@@ -84,6 +88,7 @@ export function parseChart(body: unknown): Chart {
   if (!reading) throw new FeedDown(SOURCE, 200);
   const zone: string = r.meta.exchangeTimezoneName;
   return {
+    name: r.meta.longName ?? r.meta.shortName ?? reading.symbol, type: r.meta.instrumentType, exchange: r.meta.exchangeName,
     reading,
     bars: daily(r, zone),
     splits: Object.values<any>(r.events?.splits ?? {}).map(s => ({ date: dateIn(zone, s.date * 1000), ratio: s.numerator / s.denominator })),
@@ -105,4 +110,12 @@ export const fetchDaily = (symbols: string[], f: typeof fetch, zone: string) => 
 export async function fetchChart(symbol: string, range: '1d' | '1y', f: typeof fetch): Promise<Chart> {
   const query = range === '1d' ? 'range=1d&interval=5m' : 'range=1y&interval=1d&events=split';
   return parseChart(await get(SOURCE, `${HOST}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`, f));
+}
+
+/** Shares that match the words, as Yahoo orders them. `exchange` is Yahoo's own code for it. */
+export async function searchShares(q: string, f: typeof fetch): Promise<{ symbol: string; name: string; exchange: string }[]> {
+  const body: any = await get(SOURCE, `${HOST}/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=20&newsCount=0&listsCount=0`, f);
+  if (!Array.isArray(body?.quotes)) throw new FeedDown(SOURCE, 200);
+  return body.quotes.filter((r: any) => r?.quoteType === 'EQUITY' && r.symbol)
+    .map((r: any) => ({ symbol: r.symbol, name: r.longname ?? r.shortname ?? r.symbol, exchange: r.exchange }));
 }

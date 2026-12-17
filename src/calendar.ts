@@ -54,6 +54,12 @@ export function previousSession(m: Market, date: string): Session {
   }
 }
 
+/** The session whose prices we should have by now: today's once it has opened, otherwise the one before. */
+export function lastSession(m: Market, now: number): Session {
+  const today = localDate(m, now), s = sessionOn(m, today);
+  return s && now >= s.open ? s : previousSession(m, today);
+}
+
 export type Phase = 'before' | 'open' | 'after' | 'holiday' | 'weekend';
 export function phase(m: Market, now: number): Phase {
   const date = localDate(m, now), s = sessionOn(m, date);

@@ -60,6 +60,7 @@ CREATE TABLE checks (
   ok     INTEGER NOT NULL,
   detail TEXT NOT NULL
 );
+CREATE INDEX newest_checks ON checks (job, source, id);
 
 -- Ready-made text: price history per market and the property figures.
 CREATE TABLE blobs (

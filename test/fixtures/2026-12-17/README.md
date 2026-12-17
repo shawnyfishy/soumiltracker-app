@@ -29,3 +29,6 @@ The `dubai` folder is from github.com/datadubai/dubai-real-estate-dld, based on 
 | spark-fx-1mo-1d.json | 200 | 4341 |
 | fred-sp500.csv | 200 | 48903 |
 | spark-indexes-5d-1d.json | 200 | 10889 |
+| search-aramex.json | 200 | 791 |
+| search-coca-cola.json | 200 | 3059 |
+| chart-ARMX.AE-1y-1d.json | 200 | 25900 |

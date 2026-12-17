@@ -4,7 +4,11 @@ import { cleanBars, feedMatches, judge, LIMIT, sameAs, type Close } from './rule
 import { closesBefore, conditions, followed, log, mark, rebuild, saveCloses, saveQuotes, type Mark, type QuoteRow } from './store.ts';
 import type { Instrument, Market, Session } from './types.ts';
 
-export type Deps = { db: D1Database; fetch: typeof fetch; now: () => number; fredKey?: string };
+export type Deps = {
+  db: D1Database; fetch: typeof fetch; now: () => number; fredKey?: string;
+  /** The clock is fixed for tests on this PC, so live prices would not match it. */
+  frozen?: boolean;
+};
 
 export const YAHOO = 'Yahoo Finance';
 const SILENT = `${YAHOO} sent no price`, RESTATED = 'Yahoo changed its last close', SPLITTING = 'A share split is being checked';
@@ -20,11 +24,11 @@ type Decision =
 
 /**
  * Reads every followed share and index of one market, checks each, and saves what passes.
- * With `closing`, prices that pass are also saved as the close of `session`.
+ * With `closing`, prices that pass are also saved as the close of `session`. `only` limits it to one share.
  */
-export async function readMarket(d: Deps, m: Market, session: Session, closing: boolean): Promise<void> {
-  const { db, now } = d, readAt = now(), zone = zoneOf(m), job = `${closing ? 'close' : 'live'}:${m}`;
-  const list = await followed(db, m), symbols = list.map(i => i.symbol);
+export async function readMarket(d: Deps, m: Market, session: Session, closing: boolean, only?: string): Promise<void> {
+  const { db, now } = d, readAt = now(), zone = zoneOf(m), job = only ? `one:${only}` : `${closing ? 'close' : 'live'}:${m}`;
+  const list = (await followed(db, m)).filter(i => !only || i.symbol === only), symbols = list.map(i => i.symbol);
   if (!list.length) return;
   const shares = list.filter(i => i.kind === 'share').map(i => i.symbol), indexes = list.filter(i => i.kind === 'index').map(i => i.symbol);
 
@@ -116,5 +120,5 @@ export async function readMarket(d: Deps, m: Market, session: Session, closing: 
   await mark(db, marks);
   if (closes.length) await rebuild(db, m);
   const all = !read && down.size === list.length;
-  await log(db, job, YAHOO, !notes.size, all ? [...notes].join('. ') : [`${read} of ${list.length} prices read`, ...notes].join('. '));
+  await log(db, job, YAHOO, !notes.size, all ? [...notes].join('. ') : [`${read} of ${list.length} prices read`, ...notes].join('. '), readAt);
 }

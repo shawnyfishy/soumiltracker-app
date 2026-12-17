@@ -76,11 +76,17 @@ export async function saveQuotes(db: D1Database, rows: QuoteRow[]): Promise<void
     FROM json_each(?1)`).bind(JSON.stringify(rows)).run();
 }
 
-export async function quotes(db: D1Database): Promise<QuoteRow[]> {
+/** `points` stays as text, because the Worker only passes it on. `last` is the saved close before the price's own session. */
+export type Quote = Omit<QuoteRow, 'points'> & { points: string; last: { date: string; close: number } | null };
+export async function quotes(db: D1Database): Promise<Quote[]> {
   const { results } = await db.prepare(`
-    SELECT symbol, session, price, first, high, low, volume, points, as_of AS asOf, fetched_at AS fetchedAt, state, reason, held
-    FROM quotes ORDER BY symbol`).all<any>();
-  return results.map(r => ({ ...r, points: JSON.parse(r.points), held: r.held && JSON.parse(r.held) }));
+    SELECT q.symbol, q.session, q.price, q.first, q.high, q.low, q.volume, q.points, q.as_of AS asOf, q.fetched_at AS fetchedAt,
+      q.state, q.reason, q.held, c.date AS lastDate, c.close AS lastClose
+    FROM quotes q LEFT JOIN closes c
+      ON c.symbol = q.symbol AND c.date = (SELECT max(date) FROM closes WHERE symbol = q.symbol AND date < q.session)
+    ORDER BY q.symbol`).all<any>();
+  return results.map(({ lastDate, lastClose, ...r }) =>
+    ({ ...r, held: r.held && JSON.parse(r.held), last: lastDate && { date: lastDate, close: lastClose } }));
 }
 
 export type Condition = { session: string; state: State; reason: string; held: { price: number; at: number } | null };
@@ -145,12 +151,21 @@ export async function rates(db: D1Database): Promise<Record<string, { date: stri
   return Object.fromEntries(results.map(({ currency, date, rate }) => [currency, { date, rate }]));
 }
 
-export async function log(db: D1Database, job: string, source: string, ok: boolean, detail: string): Promise<void> {
-  await db.prepare('INSERT INTO checks (job, source, ok, detail) VALUES (?1, ?2, ?3, ?4)').bind(job, source, ok ? 1 : 0, detail).run();
+export async function log(db: D1Database, job: string, source: string, ok: boolean, detail: string, at = Date.now()): Promise<void> {
+  await db.prepare('INSERT INTO checks (at, job, source, ok, detail) VALUES (?1, ?2, ?3, ?4, ?5)').bind(at, job, source, ok ? 1 : 0, detail).run();
 }
 /** The newest log lines first. */
 export async function checks(db: D1Database, n: number): Promise<Check[]> {
   const { results } = await db.prepare('SELECT at, job, source, ok, detail FROM checks ORDER BY id DESC LIMIT ?1').bind(n).all<any>();
+  return results.map(r => ({ ...r, ok: !!r.ok }));
+}
+
+/** The last log line of each job and source asked for. */
+export async function newestChecks(db: D1Database, pairs: [job: string, source: string][]): Promise<Check[]> {
+  const { results } = await db.prepare(`
+    SELECT c.at, c.job, c.source, c.ok, c.detail FROM json_each(?1) j
+    JOIN checks c ON c.id = (SELECT max(id) FROM checks WHERE job = j.value ->> 0 AND source = j.value ->> 1)`)
+    .bind(JSON.stringify(pairs)).all<any>();
   return results.map(r => ({ ...r, ok: !!r.ok }));
 }
 
@@ -162,9 +177,16 @@ export async function claim(db: D1Database, key: string, everyMs: number, now: n
   return meta.changes > 0;
 }
 
-/** Writes 13 months of closes for a market as ready-made text. The database builds it, so the Worker never reads the rows. */
+/** The newest saved close of each market's main index. */
+export async function closedThrough(db: D1Database): Promise<Partial<Record<Market, string>>> {
+  const { results } = await db.prepare(`
+    SELECT market, (SELECT max(date) FROM closes WHERE symbol = s.symbol) AS date FROM shares s WHERE kind = 'index' AND position = 0`).all<any>();
+  return Object.fromEntries(results.filter(r => r.date).map(r => [r.market, r.date]));
+}
+
+/** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the Worker never reads the rows. */
 export async function rebuild(db: D1Database, m: Market): Promise<void> {
-  await db.prepare(`
+  const history = db.prepare(`
     INSERT OR REPLACE INTO blobs (key, body)
     WITH rows AS (
       SELECT c.symbol, c.date, c.close FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
@@ -172,7 +194,15 @@ export async function rebuild(db: D1Database, m: Market): Promise<void> {
     SELECT 'history:' || ?1, json_group_object(symbol, json(line)) FROM (
       SELECT symbol, json_group_array(json_array(date, close) ORDER BY date) AS line FROM rows
       WHERE date >= (SELECT date(max(date), '-13 months') FROM rows) GROUP BY symbol
-    )`).bind(m).run();
+    )`).bind(m);
+  const usual = db.prepare(`
+    INSERT OR REPLACE INTO blobs (key, body)
+    SELECT 'usual:' || ?1, json_group_object(symbol, volume) FROM (
+      SELECT c.symbol, CAST(round(avg(c.volume)) AS INTEGER) AS volume FROM closes c JOIN shares s ON s.symbol = c.symbol
+      WHERE s.market = ?1 AND c.volume > 0 AND c.date >= (SELECT date(max(date), '-13 months') FROM closes WHERE symbol = c.symbol)
+      GROUP BY c.symbol
+    )`).bind(m);
+  await db.batch([history, usual]);
 }
 
 export async function putBlob(db: D1Database, key: string, body: string): Promise<void> {
@@ -201,4 +231,15 @@ export async function dispute(db: D1Database, symbol: string, date: string, reas
 /** Forgets log lines older than `before`. */
 export async function prune(db: D1Database, before: number): Promise<void> {
   await db.prepare('DELETE FROM checks WHERE at < ?1').bind(before).run();
+}
+
+/** Several ready-made texts at once. A key with nothing saved is absent. */
+export async function texts(db: D1Database, prefix: string): Promise<Map<string, string>> {
+  const { results } = await db.prepare("SELECT key, body FROM blobs WHERE key LIKE ?1 || ':%' ORDER BY key").bind(prefix).all<{ key: string; body: string }>();
+  return new Map(results.map(r => [r.key.slice(prefix.length + 1), r.body]));
+}
+/** The last period covered by each set of property figures, without reading the figures. */
+export async function periods(db: D1Database): Promise<Map<string, string>> {
+  const { results } = await db.prepare("SELECT key, body ->> '$.through' AS through FROM blobs WHERE key LIKE 'property:%'").all<{ key: string; through: string | null }>();
+  return new Map(results.filter(r => r.through).map(r => [r.key.slice(9), r.through!]));
 }

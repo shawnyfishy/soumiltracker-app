@@ -9,6 +9,24 @@ const shares = (market: Market, rows: [code: string, name: string, fullName: str
     symbol: code + ENDINGS[market], code, name, fullName, market, currency: CURRENCY[market], kind: 'share', position,
   }));
 
+// Yahoo's codes for the New York exchanges. The same ending-less symbol elsewhere is not what he means.
+const AMERICAN = ['NYQ', 'NMS', 'NGM', 'NCM', 'ASE', 'PCX', 'BTS'];
+
+/** Which of our markets a Yahoo symbol belongs to, or null if none. */
+export function marketOf(symbol: string, exchange: string): Market | null {
+  for (const m of ['Qatar', 'Dubai', 'India'] as const) if (symbol.endsWith(ENDINGS[m]!)) return m;
+  return !symbol.includes('.') && AMERICAN.includes(exchange) ? 'USA' : null;
+}
+export const codeOf = (symbol: string) => symbol.replace(/\.(QA|AE|NS)$/, '');
+
+const LEGAL = /[\s,]+(\([^)]*\)|P\.?J\.?S\.?C\.?|Q\.?P\.?S\.?C\.?|P\.?Q\.?S\.?C\.?|B\.?S\.?C\.?|S\.A\.B\. de C\.V\.|S\.A\.|N\.V\.|plc|Inc\.?|Corp(?:oration|\.)?|Company|Limited|Ltd\.?|& Co\.)$/i;
+/** "Aramex PJSC" reads better as "Aramex". */
+export function shortName(full: string): string {
+  let name = full.trim().replace(/^The /, '');
+  while (LEGAL.test(name)) name = name.replace(LEGAL, '');
+  return name || full;
+}
+
 /** The first index of each market is the one the headline uses. These are always followed. */
 export const INDEXES: Instrument[] = [
   { symbol: '^GNRI.QA', code: 'qe', name: 'QE Index', fullName: 'QE Index', market: 'Qatar', currency: 'QAR', kind: 'index', position: 0 },

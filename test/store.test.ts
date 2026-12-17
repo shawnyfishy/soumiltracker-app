@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { INDEXES, START } from '../src/list.ts';
+import { INDEXES, marketOf, shortName, START } from '../src/list.ts';
 import {
-  blob, checks, claim, closesBefore, conditions, follow, followed, log, mark, putBlob, quotes, rates, rebuild, saveCloses, saveQuotes, saveRates,
+  blob, checks, claim, closesBefore, conditions, follow, followed, log, mark, newestChecks, putBlob, quotes, rates, rebuild, saveCloses, saveQuotes, saveRates,
   setStars, stars, unfollow, type QuoteRow,
 } from '../src/store.ts';
 import { counted, emptyDb } from './db.ts';
@@ -21,6 +21,14 @@ describe('the starting list', () => {
     expect(['Qatar', 'Dubai', 'India', 'USA'].map(m => START.filter(s => s.market === m).length)).toEqual([18, 16, 16, 15]);
   });
 });
+
+test.each([
+  ['Aramex PJSC', 'Aramex'], ['Masraf Al Rayan (Q.P.S.C.)', 'Masraf Al Rayan'], ['The Coca-Cola Company', 'Coca-Cola'], ['Apple Inc.', 'Apple'],
+  ['Coca-Cola FEMSA, S.A.B. de C.V.', 'Coca-Cola FEMSA'], ['JPMorgan Chase & Co.', 'JPMorgan Chase'], ['Tata Motors Limited', 'Tata Motors'], ['Company', 'Company'],
+])('%s is called %s', (full, short) => expect(shortName(full)).toBe(short));
+
+test.each([['QNBK.QA', 'DOH', 'Qatar'], ['M&M.NS', 'NSI', 'India'], ['KO', 'NYQ', 'USA'], ['BRK-B', 'NYQ', 'USA'], ['VOD.L', 'LSE', null], ['ABC', 'PNK', null]])(
+  '%s on %s belongs to %s', (symbol, exchange, market) => expect(marketOf(symbol, exchange)).toBe(market));
 
 describe('following shares', () => {
   test('a followed share comes back as it went in, in order, for its own market', async () => {
@@ -122,13 +130,21 @@ function quote(edit: Partial<QuoteRow> = {}): QuoteRow {
   };
 }
 
+/** What `quotes` gives back for a row: the line stays text, because the Worker only passes it on. */
+const asRead = (q: QuoteRow, last: { date: string; close: number } | null = null) => ({ ...q, points: JSON.stringify(q.points), last });
+
 describe('newest prices', () => {
   test('come back as they went in, and a newer one replaces the old', async () => {
     await saveQuotes(db, [quote()]);
-    expect(await quotes(db)).toEqual([quote()]);
+    expect(await quotes(db)).toEqual([asRead(quote())]);
     const held = quote({ price: 18.4, first: null, state: 'checking', reason: 'why', held: { price: 30, at: 9 } });
     await saveQuotes(db, [held]);
-    expect(await quotes(db)).toEqual([held]);
+    expect(await quotes(db)).toEqual([asRead(held)]);
+  });
+  test('each comes with the close before its own session', async () => {
+    await saveQuotes(db, [quote(), quote({ symbol: 'IQCD.QA', session: '2026-12-16' })]);
+    await saveCloses(db, ['QNBK.QA', 'IQCD.QA'].flatMap(s => [close(s, '2026-12-15', 1), close(s, '2026-12-16', 2), close(s, '2026-12-17', 3)]));
+    expect((await quotes(db)).map(q => [q.symbol, q.last])).toEqual([['IQCD.QA', { date: '2026-12-15', close: 1 }], ['QNBK.QA', { date: '2026-12-16', close: 2 }]]);
   });
 });
 
@@ -161,6 +177,12 @@ describe('price history for the screens', () => {
     await rebuild(db, 'Qatar');
     expect(JSON.parse((await blob(db, 'history:Qatar'))!)['QNBK.QA'].map((r: any) => r[1])).toEqual([2, 3]);
   });
+  test('it also works out how many shares change hands on a usual day', async () => {
+    await follow(db, share('QNBK.QA'));
+    await saveCloses(db, [close('QNBK.QA', '2026-12-15', 1, 100), close('QNBK.QA', '2026-12-16', 2, 201), close('QNBK.QA', '2026-12-17', 3, null)]);
+    await rebuild(db, 'Qatar');
+    expect(await blob(db, 'usual:Qatar')).toBe('{"QNBK.QA":151}');
+  });
   test('a market with nothing saved gives an empty list, not an error', async () => {
     await rebuild(db, 'Qatar');
     expect(await blob(db, 'history:Qatar')).toBe('{}');
@@ -187,6 +209,16 @@ test('rates gives the newest rate of each currency', async () => {
   expect(await rates(db)).toEqual({ INR: { date: '2026-12-17', rate: 0.0394 }, USD: { date: '2026-12-17', rate: 3.64 } });
 });
 
+test('newestChecks gives the last line of each job', async () => {
+  await log(db, 'live:Qatar', 'Yahoo Finance', false, 'a');
+  await log(db, 'live:Qatar', 'Yahoo Finance', true, 'b');
+  await log(db, 'daily', 'St. Louis Fed', true, 'c');
+  await log(db, 'daily', 'Yahoo Finance', false, 'd');
+  expect((await newestChecks(db, [['daily', 'St. Louis Fed'], ['daily', 'Yahoo Finance'], ['live:Qatar', 'Yahoo Finance'], ['never', 'ran']])).map(c => [c.job, c.source, c.ok, c.detail])).toEqual([
+    ['daily', 'St. Louis Fed', true, 'c'], ['daily', 'Yahoo Finance', false, 'd'], ['live:Qatar', 'Yahoo Finance', true, 'b'],
+  ]);
+});
+
 test('blobs and the log', async () => {
   expect(await blob(db, 'x')).toBeNull();
   await putBlob(db, 'x', '1');
@@ -202,15 +234,15 @@ describe('marking a price', () => {
   test('changes its condition and leaves the price on screen alone', async () => {
     await saveQuotes(db, [quote()]);
     await mark(db, [bad]);
-    expect(await quotes(db)).toEqual([quote({ state: 'checking', reason: 'why', held: { price: 30, at: 9 }, fetchedAt: 9 })]);
+    expect(await quotes(db)).toEqual([asRead(quote({ state: 'checking', reason: 'why', held: { price: 30, at: 9 }, fetchedAt: 9 }))]);
     expect((await conditions(db, ['QNBK.QA', 'X'])).get('QNBK.QA')).toEqual({ session: '2026-12-17', state: 'checking', reason: 'why', held: { price: 30, at: 9 } });
   });
   test('shows the last saved close when there was no price yet', async () => {
     await mark(db, [{ ...bad, last: { date: '2026-12-16', close: 18.68, at: 5 } }]);
-    expect(await quotes(db)).toEqual([quote({
+    expect(await quotes(db)).toEqual([asRead(quote({
       session: '2026-12-16', price: 18.68, first: null, high: null, low: null, volume: null, points: [], asOf: 5, fetchedAt: 9,
       state: 'checking', reason: 'why', held: { price: 30, at: 9 },
-    })]);
+    }))]);
   });
   test('with neither a price nor a close there is nothing to show', async () => {
     await mark(db, [bad]);
