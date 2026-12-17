@@ -1,0 +1,156 @@
+import type { Close, State } from './rules.ts';
+import type { Instrument, Market } from './types.ts';
+
+// Every database call lives here. Lists travel as one JSON value, so a job saves 40 shares in one call.
+
+export const MOST_PER_MARKET = 40;
+
+export type QuoteRow = {
+  symbol: string; session: string; price: number;
+  first: number | null; high: number | null; low: number | null; volume: number | null;
+  points: [number, number][]; asOf: number; fetchedAt: number;
+  state: State; reason: string;
+  held: { price: number; at: number } | null;
+};
+export type Check = { at: number; job: string; source: string; ok: boolean; detail: string };
+export type Rate = { currency: string; date: string; rate: number };
+
+const SHARE = 'symbol, code, name, full_name AS fullName, market, currency, kind, position';
+
+export async function followed(db: D1Database, m?: Market): Promise<Instrument[]> {
+  const q = db.prepare(`SELECT ${SHARE} FROM shares WHERE ?1 IS NULL OR market = ?1 ORDER BY market, kind DESC, position, symbol`);
+  return (await q.bind(m ?? null).all<Instrument>()).results;
+}
+
+export async function follow(db: D1Database, i: Instrument): Promise<'added' | 'already' | 'full'> {
+  // Counting and adding in one statement, so two visitors cannot both take the last place.
+  const [had, added] = await db.batch([
+    db.prepare('SELECT 1 FROM shares WHERE symbol = ?1').bind(i.symbol),
+    db.prepare(`
+      INSERT INTO shares (symbol, code, name, full_name, market, currency, kind, position)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT coalesce(max(position) + 1, 0) FROM shares WHERE market = ?5 AND kind = ?7)
+      WHERE ?7 = 'index' OR (SELECT count(*) FROM shares WHERE market = ?5 AND kind = 'share') < ${MOST_PER_MARKET}
+      ON CONFLICT (symbol) DO NOTHING`)
+      .bind(i.symbol, i.code, i.name, i.fullName, i.market, i.currency, i.kind),
+  ]);
+  return had.results.length ? 'already' : added.meta.changes ? 'added' : 'full';
+}
+
+export async function unfollow(db: D1Database, symbol: string): Promise<void> {
+  await db.batch(['shares', 'stars', 'quotes'].map(t => db.prepare(`DELETE FROM ${t} WHERE symbol = ?1`).bind(symbol)));
+}
+
+/** Saves closes and returns how many rows changed. A close that replaces a different one is written to the log. */
+export async function saveCloses(db: D1Database, rows: (Close & { symbol: string; source: string })[]): Promise<number> {
+  if (!rows.length) return 0;
+  const json = JSON.stringify(rows);
+  const [, saved] = await db.batch([
+    // With max(), SQLite takes the other columns from the newest changed row.
+    db.prepare(`
+      INSERT INTO checks (job, source, ok, detail)
+      SELECT 'closes', source, 1,
+        symbol || ': the close for ' || date || ' changed from ' || old || ' to ' || new ||
+        CASE n WHEN 1 THEN '' WHEN 2 THEN ', and 1 older close changed too' ELSE ', and ' || (n - 1) || ' older closes changed too' END
+      FROM (
+        SELECT c.symbol, max(c.date) AS date, count(*) AS n, j.value ->> 'source' AS source,
+          format('%.10g', c.close) AS old, format('%.10g', j.value ->> 'close') AS new
+        FROM json_each(?1) j JOIN closes c ON c.symbol = j.value ->> 'symbol' AND c.date = j.value ->> 'date'
+        WHERE c.close <> j.value ->> 'close' GROUP BY c.symbol
+      )`).bind(json),
+    db.prepare(`
+      INSERT INTO closes (symbol, date, close, volume, source)
+      SELECT value ->> 'symbol', value ->> 'date', value ->> 'close', value ->> 'volume', value ->> 'source' FROM json_each(?1) WHERE true
+      ON CONFLICT (symbol, date) DO UPDATE SET
+        close = excluded.close, volume = coalesce(excluded.volume, volume), source = excluded.source
+      WHERE close <> excluded.close OR coalesce(excluded.volume, volume) IS NOT volume`).bind(json),
+  ]);
+  return saved.meta.changes;
+}
+
+export async function saveQuotes(db: D1Database, rows: QuoteRow[]): Promise<void> {
+  if (!rows.length) return;
+  await db.prepare(`
+    INSERT OR REPLACE INTO quotes (symbol, session, price, first, high, low, volume, points, as_of, fetched_at, state, reason, held)
+    SELECT value ->> 'symbol', value ->> 'session', value ->> 'price', value ->> 'first', value ->> 'high', value ->> 'low', value ->> 'volume',
+      value -> 'points', value ->> 'asOf', value ->> 'fetchedAt', value ->> 'state', value ->> 'reason', value ->> 'held'
+    FROM json_each(?1)`).bind(JSON.stringify(rows)).run();
+}
+
+export async function quotes(db: D1Database): Promise<QuoteRow[]> {
+  const { results } = await db.prepare(`
+    SELECT symbol, session, price, first, high, low, volume, points, as_of AS asOf, fetched_at AS fetchedAt, state, reason, held
+    FROM quotes ORDER BY symbol`).all<any>();
+  return results.map(r => ({ ...r, points: JSON.parse(r.points), held: r.held && JSON.parse(r.held) }));
+}
+
+/** The newest `n` closes before `date` for each symbol, oldest first. A symbol with none gets an empty list. */
+export async function closesBefore(db: D1Database, symbols: string[], date: string, n: number): Promise<Map<string, Close[]>> {
+  const out = new Map<string, Close[]>(symbols.map(s => [s, []]));
+  if (!symbols.length) return out;
+  const { results } = await db.prepare(`
+    SELECT c.symbol, c.date, c.close, c.volume FROM json_each(?1) j JOIN closes c ON c.symbol = j.value
+      AND c.date IN (SELECT date FROM closes WHERE symbol = j.value AND date < ?2 ORDER BY date DESC LIMIT ?3)
+    ORDER BY c.symbol, c.date`).bind(JSON.stringify(symbols), date, n).all<Close & { symbol: string }>();
+  for (const { symbol, ...c } of results) out.get(symbol)!.push(c);
+  return out;
+}
+
+export async function setStars(db: D1Database, symbols: string[]): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM stars'),
+    db.prepare(`
+      INSERT OR IGNORE INTO stars (symbol, position)
+      SELECT value, key FROM json_each(?1) WHERE value IN (SELECT symbol FROM shares) ORDER BY key`).bind(JSON.stringify(symbols)),
+  ]);
+}
+export async function stars(db: D1Database): Promise<string[]> {
+  return (await db.prepare('SELECT symbol FROM stars ORDER BY position').all<{ symbol: string }>()).results.map(r => r.symbol);
+}
+
+export async function saveRates(db: D1Database, rows: Rate[]): Promise<void> {
+  await db.prepare(`
+    INSERT OR REPLACE INTO rates (currency, date, rate)
+    SELECT value ->> 'currency', value ->> 'date', value ->> 'rate' FROM json_each(?1)`).bind(JSON.stringify(rows)).run();
+}
+/** The newest rate of each currency, in riyals for one unit. */
+export async function rates(db: D1Database): Promise<Record<string, { date: string; rate: number }>> {
+  const { results } = await db.prepare('SELECT currency, max(date) AS date, rate FROM rates GROUP BY currency').all<Rate>();
+  return Object.fromEntries(results.map(({ currency, date, rate }) => [currency, { date, rate }]));
+}
+
+export async function log(db: D1Database, job: string, source: string, ok: boolean, detail: string): Promise<void> {
+  await db.prepare('INSERT INTO checks (job, source, ok, detail) VALUES (?1, ?2, ?3, ?4)').bind(job, source, ok ? 1 : 0, detail).run();
+}
+/** The newest log lines first. */
+export async function checks(db: D1Database, n: number): Promise<Check[]> {
+  const { results } = await db.prepare('SELECT at, job, source, ok, detail FROM checks ORDER BY id DESC LIMIT ?1').bind(n).all<any>();
+  return results.map(r => ({ ...r, ok: !!r.ok }));
+}
+
+/** True for exactly one caller every `everyMs`. The database decides, so it holds across phones, laptops and jobs. */
+export async function claim(db: D1Database, key: string, everyMs: number, now: number): Promise<boolean> {
+  const { meta } = await db.prepare(`
+    INSERT INTO claims (key, at) VALUES (?1, ?2)
+    ON CONFLICT (key) DO UPDATE SET at = excluded.at WHERE claims.at <= excluded.at - ?3`).bind(key, now, everyMs).run();
+  return meta.changes > 0;
+}
+
+/** Writes 13 months of closes for a market as ready-made text. The database builds it, so the Worker never reads the rows. */
+export async function rebuild(db: D1Database, m: Market): Promise<void> {
+  await db.prepare(`
+    INSERT OR REPLACE INTO blobs (key, body)
+    WITH rows AS (
+      SELECT c.symbol, c.date, c.close FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
+    )
+    SELECT 'history:' || ?1, json_group_object(symbol, json(line)) FROM (
+      SELECT symbol, json_group_array(json_array(date, close) ORDER BY date) AS line FROM rows
+      WHERE date >= (SELECT date(max(date), '-13 months') FROM rows) GROUP BY symbol
+    )`).bind(m).run();
+}
+
+export async function putBlob(db: D1Database, key: string, body: string): Promise<void> {
+  await db.prepare('INSERT OR REPLACE INTO blobs (key, body) VALUES (?1, ?2)').bind(key, body).run();
+}
+export async function blob(db: D1Database, key: string): Promise<string | null> {
+  return db.prepare('SELECT body FROM blobs WHERE key = ?1').bind(key).first<string>('body');
+}
