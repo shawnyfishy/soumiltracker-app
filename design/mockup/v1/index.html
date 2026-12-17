@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soumil's markets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,300..800&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --ground:light-dark(#ffffff,#160a0f);
+  --ink:light-dark(#1d0f14,#f6eef0);
+  --soft:light-dark(#6d5b61,#b39ea5);
+  --line:light-dark(#e6dde0,#3a262d);
+  --wash:light-dark(#f7f2f3,#22131a);
+  --night:light-dark(#6b0f32,#4a0a23);
+  --on-night:#fdf3f6;
+  --on-night-soft:#dfb5c3;
+  --up:light-dark(#08734f,#5fd0a3);
+  --down:light-dark(#c5301f,#ff8f7d);
+  --g:max(5vw,16px);
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 17px/1.45 "Anek Latin",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:2px solid var(--night);outline-offset:3px;border-radius:4px}
+@media(prefers-color-scheme:dark){:focus-visible{outline-color:#f2a9c0}}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--soft)}
+.in{padding-inline:var(--g);max-width:1400px;margin-inline:auto}
+
+header{display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap;padding-block:18px}
+header b{font-weight:700;font-stretch:112%;font-size:18px}
+header nav{display:flex;gap:4px;margin-left:auto}
+header a{color:inherit;text-decoration:none;padding:10px 12px;border-radius:8px}
+header a:hover{background:var(--wash)}
+
+.top{padding-block:clamp(16px,3.4vw,48px) clamp(20px,2.6vw,36px)}
+h1{font-size:clamp(30px,4vw,56px);line-height:1.06;font-weight:600;font-stretch:88%;max-width:21em;text-wrap:balance;letter-spacing:-.005em}
+.when{color:var(--soft);margin-bottom:10px}
+
+/* the day */
+#hero{position:relative;border-bottom:1px solid var(--line)}
+#hero>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hero>*:not(svg){position:relative}
+#rows{padding-top:38px;padding-bottom:14px}
+#next{margin-top:14px;color:var(--soft);font-size:18px}
+@media(min-width:1100px){header nav a{color:var(--on-night)}header a:hover{background:#ffffff1f}.top{position:relative;min-height:250px}#next{position:absolute;margin:0;bottom:clamp(20px,2.6vw,36px);color:var(--on-night);max-width:15em;font-size:21px;line-height:1.3}}
+.row{display:block;width:100%;height:92px;position:relative}
+.row>span{position:absolute;left:0;top:50%;transform:translateY(-50%);width:270px;display:grid;grid-template-columns:1fr auto;gap:0 14px;align-items:baseline;padding:8px 10px;margin-left:-10px;border-radius:10px}
+.row:hover>span{background:var(--wash)}
+.row[aria-pressed=true]>span{background:var(--wash);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.row b{font-weight:650;font-size:21px;line-height:1.2}
+.row i{font-style:normal;color:var(--soft);font-size:15px}
+.row .p{font-size:21px;font-weight:500;line-height:1.2;text-align:right}
+.row .c{font-size:15px;font-weight:600;text-align:right}
+
+/* list + chart, used by shares and by property */
+section.two{padding-block:clamp(36px,5vw,76px)}
+section.two+section.two{padding-top:0}
+.head{display:flex;flex-wrap:wrap;align-items:end;gap:14px 28px;margin-bottom:22px}
+h2{font-size:clamp(26px,2.8vw,38px);line-height:1.1;font-weight:600;font-stretch:88%}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-inline:-4px}
+.tabs button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;color:var(--soft);font-weight:500}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+.tools{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input[type=search]{height:44px;width:210px;font-size:16px;border:1px solid var(--line);border-radius:22px;background:var(--ground);padding:0 18px}
+input[type=search]::placeholder{color:var(--soft);opacity:1}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:clamp(24px,4vw,72px);align-items:start}
+.list{display:grid}
+.it{display:grid;grid-template-columns:30px minmax(0,1fr) 96px 104px 74px;align-items:center;gap:0 12px;min-height:56px;border-bottom:1px solid var(--line)}
+.it.pr{grid-template-columns:minmax(0,1fr) 34% 92px 70px}
+.it:hover{background:var(--wash)}
+.it.on{background:var(--wash);box-shadow:inset 3px 0 0 var(--ink)}
+.it.pr{padding-left:14px}
+.it .go{display:block;min-height:56px;padding-block:8px;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.it .go b{font-weight:550;text-wrap:balance}
+.it .go i{font-style:normal;font-size:14px;color:var(--soft)}
+.it .v{text-align:right;font-weight:500}
+.it .d{text-align:right;font-weight:600;font-size:16px}
+.it svg{display:block;width:100%;height:30px}
+.star{width:30px;height:44px;display:grid;place-items:center;color:var(--soft)}
+.star svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6}
+.star[aria-pressed=true]{color:var(--ink)}.star[aria-pressed=true] svg{fill:currentColor}
+.bar{height:10px;border-radius:0 4px 4px 0;background:var(--night)}
+@media(prefers-color-scheme:dark){.bar{background:#b8446c}}
+.more{min-height:48px;font-weight:600;text-decoration:underline;text-underline-offset:4px;justify-self:start}
+.note{color:var(--soft);font-size:15px;max-width:62ch}
+.card{position:sticky;top:20px}
+.card h3{font-size:24px;font-weight:600;line-height:1.15}
+.big{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;margin:4px 0 14px}
+.big strong{font-size:clamp(44px,5vw,68px);line-height:1;font-weight:550;font-stretch:84%}
+.big span{font-weight:600;font-size:19px}
+.plot{position:relative;touch-action:pan-y}
+.plot svg{display:block;width:100%;height:300px;overflow:visible}
+.plot text,#hero text{font:500 14px "Anek Latin",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.tip{position:absolute;top:-6px;pointer-events:none;background:var(--ink);color:var(--ground);border-radius:8px;padding:6px 11px;font-size:15px;line-height:1.3;white-space:nowrap;display:none}
+.tip b{display:block;font-weight:650;font-size:17px}
+.rng{display:flex;gap:2px;margin-top:8px}
+.rng button{min-width:52px;min-height:44px;text-align:center;border-radius:22px;color:var(--soft);font-weight:500}
+.rng button[aria-pressed=true]{background:var(--wash);color:var(--ink);font-weight:650}
+.src{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
+.pend{padding:26px 0;max-width:46ch;display:grid;gap:10px}
+.pend strong{font-size:22px;line-height:1.2;font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px 40px;padding-block:10px 22px}
+.facts strong{display:block;font-size:clamp(44px,5vw,68px);line-height:1;font-weight:550;font-stretch:84%}
+
+#sources{background:var(--night);color:var(--on-night)}
+#sources .in{padding-block:clamp(36px,5vw,72px)}
+#sources p{color:var(--on-night-soft);max-width:60ch;margin-top:8px}
+#sources dl{margin:26px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:22px 40px}
+#sources dt{font-weight:650;font-size:19px}
+#sources dd{margin:2px 0 0;color:var(--on-night-soft);font-size:16px}
+#sources dd b{color:var(--on-night);font-weight:550}
+.mock{padding:14px var(--g);background:var(--wash);font-size:15px;color:var(--soft);text-align:center}
+
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.card{position:static;order:-1}.row>span{width:232px}}
+@media(max-width:700px){
+  .row{height:124px}
+  .row>span{top:0;transform:none;width:min(50vw,196px);padding:5px 8px;margin-left:-8px;gap:0 8px}
+  .row b,.row .p{font-size:18px}
+  header nav a:last-child{display:none}header{flex-wrap:nowrap}header a{padding:10px 8px}
+  .it{grid-template-columns:28px minmax(0,1fr) 92px 70px;gap:0 8px}.it .sp{display:none}
+  .it.pr{grid-template-columns:minmax(0,1fr) 22% 78px 62px;padding-left:10px}
+  .tools{margin-left:0;width:100%}input[type=search]{width:100%}
+  .plot svg{height:240px}
+}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:p 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}@keyframes p{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(3.4)}}}
+</style>
+</head>
+<body>
+<p class="mock">Design mockup. Real figures captured on 17 December 2026 at 18:51 Doha time. Nothing here is live yet.</p>
+
+<div id="hero"><svg aria-hidden="true"></svg>
+<header class="in">
+  <b>Soumil's markets</b>
+  <nav aria-label="Sections"><a href="#shares">Shares</a><a href="#property">Property</a><a href="#sources">Sources</a></nav>
+</header>
+
+<div class="in top">
+  <p class="when" id="when"></p>
+  <h1 id="say"></h1>
+  <p id="next">Wall Street closes at midnight. India opens next, at 06:45.</p>
+</div>
+
+<div class="in" id="rows"></div>
+</div>
+
+<section class="two in" id="shares">
+  <div class="head"><h2>Shares</h2><div class="tabs" id="mk" role="group" aria-label="Market"></div>
+    <div class="tools"><input type="search" id="find" placeholder="Find a share" aria-label="Find a share"></div></div>
+  <div class="grid"><div class="list" id="sl"></div><div class="card" id="sc"></div></div>
+</section>
+
+<section class="two in" id="property">
+  <div class="head"><h2>Property prices</h2><div class="tabs" id="pl" role="group" aria-label="Place"></div>
+    <div class="tools"><div class="tabs" id="cu" role="group" aria-label="Currency"></div></div></div>
+  <div class="grid" id="pg"><div class="list" id="ql"></div><div class="card" id="qc"></div></div>
+</section>
+
+<div id="sources"><div class="in">
+  <h2>Where every number comes from</h2>
+  <p>If a source is late or two sources disagree, the number stays at its last confirmed value and says so.</p>
+  <dl>
+    <div><dt>Indian shares and index</dt><dd><b>Yahoo Finance</b>, about 15 minutes behind</dd></div>
+    <div><dt>Qatari shares and index</dt><dd><b>Yahoo Finance</b>, about 15 minutes behind</dd></div>
+    <div><dt>Dubai shares and index</dt><dd><b>Dubai Financial Market</b>, sign-up pending. Yahoo Finance until then</dd></div>
+    <div><dt>Abu Dhabi shares and index</dt><dd><b>Abu Dhabi Securities Exchange</b>, sign-up pending. Index from Yahoo Finance until then</dd></div>
+    <div><dt>US shares and indexes</dt><dd><b>Yahoo Finance</b>. Index closes checked against the <b>Federal Reserve Bank of St. Louis</b></dd></div>
+    <div><dt>Indian property</dt><dd><b>National Housing Bank</b>, quarter to September 2026</dd></div>
+    <div><dt>Dubai property</dt><dd><b>Data Dubai</b> (datadubai.ae, CC BY 4.0), from Dubai Land Department records to 11 December 2026</dd></div>
+    <div><dt>Abu Dhabi property</dt><dd><b>Abu Dhabi Real Estate Centre</b>, first half of 2026</dd></div>
+  </dl>
+</div></div>
+
+<script src="data.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),D=window.D,NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const css=v=>`var(--${v})`;
+const num=(n,d=2)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(a,b)=>(a/b-1)*100;
+const dir=c=>Math.abs(c)<.005?'flat':c>0?'up':'down';
+const chg=(c,d=2)=>{const k=dir(c);return k==='flat'?'0.00%':(k==='up'?'▲ ':'▼ ')+Math.abs(c).toFixed(d)+'%'};
+const clock=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const day=(s,o={day:'numeric',month:'short',year:'numeric'})=>new Date(s+'T12:00').toLocaleDateString('en-GB',o).replace('Sept','Sep');
+const S={m:'Qatar',s:{},star:new Set(['QNBK','EMAAR','RELIANCE','AAPL']),r:'1Y',q:'',p:'Dubai',ps:{},cur:'Local',all:false};
+const CUR={QAR:'QAR',AED:'AED',INR:'₹',USD:'$'};
+const money=(v,c)=>(CUR[c]||c)+(CUR[c]?.length===1?'':' ')+num(v,v<10&&c!=='INR'&&c!=='USD'?3:2);
+
+/* headline: plain rules, no guessing */
+{
+  const c=Object.fromEntries(D.days.map(d=>[d.m,pct(d.price,d.prev)])),w=x=>Math.abs(x)<.05?'was flat':x>0?'closed higher':'closed lower';
+  const uae=w(c.Dubai)===w(c['Abu Dhabi'])?[['the UAE',w(c.Dubai)]]:[['Dubai',w(c.Dubai)],['Abu Dhabi',w(c['Abu Dhabi'])]];
+  const g={};for(const [n,v] of [['Qatar',w(c.Qatar)],...uae,['India',w(c.India)]])(g[v]??=[]).push(n);
+  const cap=s=>s[0].toUpperCase()+s.slice(1);
+  const bits=Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([v,n])=>(n.length>1?n.slice(0,-1).join(', ')+' and '+n.at(-1):n[0])+' '+v.replace('was',n.length>1?'were':'was'));
+  $('#say').textContent=cap(bits.join(', '))+`. The USA is open and ${c.USA>0?'up':'down'} ${Math.abs(c.USA).toFixed(1)}%.`;
+  $('#when').textContent=`Thursday 17 December, ${clock(D.now)} in Doha`;
+}
+
+/* the day: one Doha-time axis, one shared % scale */
+const A=6,B=24,SUNSET=16.785;
+$('#rows').innerHTML=D.days.map((d,i)=>{const c=pct(d.price,d.prev);return`<button class="row" data-m="${esc(d.m)}" aria-label="${esc(d.m)}, ${esc(d.n)} ${num(d.price)}, ${chg(c)}. Show shares"><span><b>${esc(d.m)}</b><span class="p num">${num(d.price)}</span><i>${esc(d.n)}</i><span class="c num ${dir(c)}">${chg(c)}</span></span></button>`}).join('');
+function drawDay(){
+  const host=$('#hero'),svg=host.querySelector('svg'),W=host.clientWidth,H=host.clientHeight,box=host.getBoundingClientRect(),rows=[...document.querySelectorAll('.row')];
+  const r0=rows[0].getBoundingClientRect(),small=innerWidth<=700,L=r0.left-box.left+(small?0:innerWidth<=980?250:300),R=r0.right-box.left-8,x=h=>L+(h-A)/(B-A)*(R-L);
+  const big=innerWidth>=1100,Y0=$('#rows').getBoundingClientRect().top-box.top,top=big?0:Y0,sx=x(SUNSET),t=(H-top)/9,dp=small?14:big?34:24;
+  $('#say').style.maxWidth=big?sx-dp-L+300-20+'px':'';$('#next').style.left=big?sx+30-($('.top').getBoundingClientRect().left-box.left)+'px':'';
+  let edge=`M${W} ${top}H${sx}`;for(let i=0;i<9;i++)edge+=`L${sx-dp} ${top+(i+.5)*t}L${sx} ${top+(i+1)*t}`;edge+=`H${W}Z`;
+  const lim=Math.max(...D.days.flatMap(d=>d.pts.map(p=>Math.abs(pct(p[1],d.prev)))));
+  let o=`<path d="${edge}" fill="${css('night')}"/>`;
+  for(const h of innerWidth<980?[9,12,15,18,21]:[9,12,15,18,21,24]){const n=h>SUNSET;o+=`<line x1="${x(h)}" x2="${x(h)}" y1="${Y0+30}" y2="${H}" stroke="${n?'#fff':css('line')}" stroke-opacity="${n?.14:1}"/><text x="${x(h)}" y="${Y0+20}" text-anchor="${h===24?'end':'middle'}" fill="${n?css('on-night-soft'):css('soft')}">${h===24?'midnight':h+':00'}</text>`}
+  rows.forEach((b,i)=>{const d=D.days[i],r=b.getBoundingClientRect(),mid=r.top-box.top+(small?88:r.height/2),amp=small?28:r.height*.44,y=v=>mid-pct(v,d.prev)/lim*amp,n=d.open>SUNSET,ink=n?'#fff':css('ink'),last=d.pts.at(-1),P=d.pts.map(p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join('L'),X0=x(d.pts[0][0]),X1=x(last[0]);
+    const open=D.now<d.close,c=pct(d.price,d.prev);
+    o+=`<clipPath id="u${i}"><rect x="0" y="${mid-amp-9}" width="${W}" height="${amp+9}"/></clipPath><clipPath id="d${i}"><rect x="0" y="${mid}" width="${W}" height="${amp+9}"/></clipPath>`;
+    const area=`M${X0} ${mid}L${P}L${X1} ${mid}Z`,up=n?'#5fd0a3':css('up'),dn=n?'#ff8f7d':css('down');
+    o+=`<path d="${area}" fill="${up}" fill-opacity="${n?.5:.28}" clip-path="url(#u${i})"/><path d="${area}" fill="${dn}" fill-opacity="${n?.5:.28}" clip-path="url(#d${i})"/>`;
+    o+=`<line x1="${x(d.open)}" x2="${x(d.close)}" y1="${mid}" y2="${mid}" stroke="${n?'#fff':css('soft')}" stroke-opacity="${n?.6:.8}" stroke-dasharray="5 4"/>`;
+    o+=`<path d="M${P}" fill="none" stroke="${ink}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(open)o+=`<circle class="pulse" cx="${X1}" cy="${y(last[1])}" r="5" fill="#fff"/>`;
+    o+=`<circle cx="${X1}" cy="${y(last[1])}" r="5" fill="${ink}" stroke="${n?css('night'):css('ground')}" stroke-width="2"/>`;
+    if(!small){const lx=open?x(d.close):X1+12,ly=open?mid+20:mid+5;if(open||lx+60<sx-dp)o+=`<text x="${lx}" y="${ly}" text-anchor="${open?'end':'start'}" fill="${n?css('on-night-soft'):css('soft')}">${open?'open until midnight':'closed'}</text>`}
+  });
+  if(big)o+=`<text x="${sx-dp-12}" y="${Y0-10}" text-anchor="end" fill="${css('soft')}">sunset 16:47</text>`;
+  const nx=x(D.now);o+=`<line x1="${nx}" x2="${nx}" y1="${Y0+30}" y2="${H}" stroke="#fff" stroke-width="1.5"/><rect x="${nx-27}" y="${H-32}" width="54" height="22" rx="11" fill="#fff"/><text x="${nx}" y="${H-16}" text-anchor="middle" fill="#4a0a23" style="font-weight:650">${clock(D.now)}</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o;
+}
+
+/* one line chart, used for shares and for places */
+function chart(el,H,fmt){
+  const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),W=el.clientWidth,hgt=svg.clientHeight,T=H.map(p=>+new Date(p[0]+'T12:00')),V=H.map(p=>p[1]);
+  let lo=Math.min(...V),hi=Math.max(...V);const step=(()=>{const r=(hi-lo||hi*.02)/3,m=10**Math.floor(Math.log10(r));return[1,2,2.5,5,10].map(k=>k*m).find(k=>k>=r)})();lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  const fv=v=>step<1?v.toFixed(step<.1?2:1):Math.round(v).toLocaleString('en-US'),r=Math.max(fv(hi).length,fv(lo).length)*7.6+12,b=26,x=t=>r+(t-T[0])/(T.at(-1)-T[0]||1)*(W-r-8),y=v=>12+(hi-v)/(hi-lo)*(hgt-b-12);let o='';
+  for(let v=lo;v<=hi+step/9;v+=step)o+=`<line x1="${r}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${css('line')}"/><text x="${r-10}" y="${y(v)+5}" text-anchor="end" fill="${css('soft')}">${fv(v)}</text>`;
+  const n=W<460?3:5,span=T.at(-1)-T[0];for(let i=0;i<n;i++){const t=T[0]+span*i/(n-1);o+=`<text x="${x(t)}" y="${hgt-4}" text-anchor="${i?i===n-1?'end':'middle':'start'}" fill="${css('soft')}">${new Date(t).toLocaleDateString('en-GB',span<1.2e10?{day:'numeric',month:'short'}:{month:'short',year:'numeric'}).replace('Sept','Sep')}</text>`}
+  const P=H.map((p,i)=>x(T[i]).toFixed(1)+' '+y(V[i]).toFixed(1));
+  o+=`<path d="M${P.join('L')}" fill="none" stroke="${css('ink')}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if(H.length<9)H.forEach((p,i)=>o+=`<circle cx="${x(T[i])}" cy="${y(V[i])}" r="4" fill="${css('ink')}" stroke="${css('ground')}" stroke-width="2"/>`);
+  o+=`<circle cx="${x(T.at(-1))}" cy="${y(V.at(-1))}" r="5" fill="${css('ink')}" stroke="${css('ground')}" stroke-width="2"/><g class="h" visibility="hidden"><line y1="6" y2="${hgt-b}" stroke="${css('ink')}"/><circle r="5" fill="${css('ink')}" stroke="${css('ground')}" stroke-width="2"/></g>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${hgt}`);svg.innerHTML=o;const g=svg.querySelector('.h');let at=H.length-1;
+  const show=i=>{at=Math.max(0,Math.min(H.length-1,i));const X=x(T[at]);g.setAttribute('visibility','visible');g.firstChild.setAttribute('x1',X);g.firstChild.setAttribute('x2',X);g.lastChild.setAttribute('cx',X);g.lastChild.setAttribute('cy',y(V[at]));tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:fmt(V[at])}),H.length<40?day(H[at][0],{month:'short',year:'numeric'}):day(H[at][0]));tip.style.display='block';tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,X-tip.offsetWidth/2))+'px'};
+  const hide=()=>{g.setAttribute('visibility','hidden');tip.style.display='none'};
+  el.onpointermove=e=>{const t=e.clientX-el.getBoundingClientRect().left;let k=0,m=1e9;T.forEach((q,i)=>{const d=Math.abs(x(q)-t);if(d<m){m=d;k=i}});show(k)};
+  el.onpointerleave=hide;el.onblur=hide;el.onfocus=()=>el.matches(':focus-visible')&&show(at);el.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();show(at+k)}};
+}
+const spark=h=>{const v=h.filter((_,i)=>i%5===0||i===h.length-1).map(p=>p[1]),a=Math.min(...v),b=Math.max(...v);return`<svg viewBox="0 0 96 30" preserveAspectRatio="none" aria-hidden="true"><path d="M${v.map((q,i)=>(1+i/(v.length-1)*94).toFixed(1)+' '+(27-(q-a)/(b-a||1)*24).toFixed(1)).join('L')}" fill="none" stroke="${css('soft')}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`};
+const tabs=(el,l,on)=>el.innerHTML=l.map(t=>`<button data-v="${esc(t)}" aria-pressed="${t===on}">${esc(t)}</button>`).join('');
+const plot=(id,label)=>`<div class="plot" id="${id}" tabindex="0" role="img" aria-label="${esc(label)}"><svg></svg><div class="tip"></div></div>`;
+const ALL=Object.entries(D.shares).flatMap(([m,l])=>l.map(s=>({...s,m})));
+
+function shares(){
+  tabs($('#mk'),['Starred','Qatar','Dubai','Abu Dhabi','India','USA'],S.q?'':S.m);
+  document.querySelectorAll('.row').forEach(r=>r.setAttribute('aria-pressed',r.dataset.m===S.m&&!S.q));
+  const q=S.q.toLowerCase(),L=q?ALL.filter(s=>(s.n+' '+s.s).toLowerCase().includes(q)):S.m==='Starred'?ALL.filter(s=>S.star.has(s.s)):ALL.filter(s=>s.m===S.m);
+  const list=$('#sl'),card=$('#sc');
+  if(!L.length){card.innerHTML='';list.innerHTML=`<div class="pend">${q?`<strong>No share matches “${esc(S.q)}”</strong><p class="note">Try the company name or its ticker. This mockup holds 32 shares. The finished app searches every company listed in Qatar, Dubai, India and the USA.</p>`:S.m==='Starred'?'<strong>No starred shares yet</strong><p class="note">Press the star beside any share to keep it here.</p>':'<strong>Abu Dhabi shares are waiting for the exchange</strong><p class="note">The index above is live today. Individual shares start once the Abu Dhabi Securities Exchange approves the free plan.</p>'}</div>`;return}
+  const cur=L.find(s=>s.s===S.s[S.m])||L[0];
+  list.innerHTML=L.map(s=>{const c=pct(s.p,s.v);return`<div class="it${s===cur?' on':''}"><button class="star" data-star="${esc(s.s)}" aria-pressed="${S.star.has(s.s)}" aria-label="Star ${esc(s.n)}"><svg viewBox="0 0 20 20"><path d="M10 1.8l2.5 5.3 5.7.7-4.2 4 1.1 5.8L10 14.8l-5.1 2.8L6 11.8l-4.2-4 5.7-.7z"/></svg></button><button class="go" data-s="${esc(s.s)}"><b>${esc(s.n)}</b><i>${esc(s.s)}${q||S.m==='Starred'?', '+esc(s.m):''}</i></button><span class="sp">${spark(s.h)}</span><span class="v num">${money(s.p,s.c)}</span><span class="d num ${dir(c)}">${chg(c)}</span></div>`}).join('');
+  const c=pct(cur.p,cur.v),n={'1M':23,'3M':65,'1Y':999}[S.r],h=cur.h.slice(-n),rc=pct(h.at(-1)[1],h[0][1]);
+  const at={Qatar:'Closing price, 17 December 13:15',Dubai:'Closing price, 17 December 14:00',India:'Closing price, 17 December 13:00',USA:'Price at 18:51, market open'}[cur.m];
+  card.innerHTML=`<h3>${esc(cur.n)}</h3><div class="big"><strong>${money(cur.p,cur.c)}</strong><span class="num ${dir(c)}">${chg(c)} today</span></div>${plot('sp',cur.n+' price history. Use the arrow keys to read values.')}<div class="rng" role="group" aria-label="Period">${['1M','3M','1Y'].map(r=>`<button data-r="${r}" aria-pressed="${r===S.r}">${r}</button>`).join('')}</div><p class="src">${at} Doha time. Source: Yahoo Finance. ${rc>0?'Up':'Down'} ${Math.abs(rc).toFixed(1)}% over this period.${cur.m==='Dubai'?' Fridays are missing from the free Dubai history, so the app saves its own from launch day.':''}</p>`;
+  chart($('#sp'),h,v=>money(v,cur.c));
+}
+
+function property(){
+  tabs($('#pl'),['Dubai','Abu Dhabi','India'],S.p);
+  const ab=S.p==='Abu Dhabi';$('#cu').hidden=ab;$('#cu').style.display=ab?'none':'';
+  tabs($('#cu'),[S.p==='India'?'₹':'AED','QAR'],S.cur==='QAR'?'QAR':S.p==='India'?'₹':'AED');
+  const g=$('#pg'),list=$('#ql'),card=$('#qc');
+  if(ab){g.style.display='block';card.innerHTML='';list.innerHTML=`<div class="facts"><div><strong>+20%</strong>Apartment sale prices</div><div><strong>+12%</strong>Villa sale prices</div><div><strong>+17%</strong>New apartment rents</div><div><strong>+9%</strong>New villa rents</div></div><p class="note">First half of 2026 compared with a year earlier. The government publishes Abu Dhabi as yearly change, every six months, with no free price per sq ft. Source: Abu Dhabi Real Estate Centre.</p>`;return}
+  g.style.display='';
+  const L0=S.p==='Dubai'?D.dubai:D.india,code=S.p==='Dubai'?'AED':'INR',k=S.cur==='QAR'?D.fx[code]:1,cc=S.cur==='QAR'?'QAR':code,f=v=>(CUR[cc])+(cc==='INR'?'':' ')+Math.round(v*k).toLocaleString(cc==='INR'?'en-IN':'en-US');
+  const L=S.all||S.p==='India'?L0:L0.slice(0,10),cur=L.find(x=>x.n===S.ps[S.p])||L[0],max=Math.max(...L.map(x=>x.p));
+  list.innerHTML=L.map(x=>`<div class="it pr${x===cur?' on':''}"><button class="go" data-p="${esc(x.n)}"><b>${esc(x.n)}</b></button><span><span class="bar" style="display:block;width:${(x.p/max*100).toFixed(1)}%"></span></span><span class="v num">${f(x.p)}</span><span class="d num ${x.y==null?'flat':dir(x.y)}">${x.y==null?'new':chg(x.y,1)}</span></div>`).join('')+(S.p==='Dubai'?`<button class="more" data-more>${S.all?'Show the 10 busiest':`Busiest 10 shown. See all ${L0.length} communities`}</button>`:'');
+  const du=S.p==='Dubai';
+  card.innerHTML=`<h3>${esc(cur.n)}</h3><div class="big"><strong>${f(cur.p)}</strong><span>per sq ft</span>${cur.y==null?'':`<span class="num ${dir(cur.y)}">${chg(cur.y,1)} in a year</span>`}</div>${plot('pp',cur.n+' price per square foot. Use the arrow keys to read values.')}<p class="src">${du?`Middle price of ${cur.k.toLocaleString('en-US')} registered sales, December 2025 to November 2026. The line shows each month. Source: Data Dubai, from Dubai Land Department records.`:`Based on ${cur.k.toLocaleString('en-US')} home loan valuations, quarter to September 2026. Source: National Housing Bank.`} ${du?'Dubai measures registered area and India measures carpet area':'India measures carpet area and Dubai measures registered area'}, so don't compare the two directly.</p>`;
+  chart($('#pp'),cur.h,f);
+}
+
+addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.m){S.m=d.m;S.q=$('#find').value='';shares();$('#shares').scrollIntoView()}
+  else if(d.star){S.star.has(d.star)?S.star.delete(d.star):S.star.add(d.star);shares()}
+  else if(d.s){S.s[S.m]=d.s;shares()}else if(d.r){S.r=d.r;shares()}
+  else if(d.p){S.ps[S.p]=d.p;property()}else if('more'in d){S.all=!S.all;property()}
+  else if(d.v){const p=t.parentNode.id;if(p==='mk'){S.m=d.v;S.q=$('#find').value='';shares()}else if(p==='pl'){S.p=d.v;property()}else{S.cur=d.v==='QAR'?'QAR':'Local';property()}}
+});
+$('#find').addEventListener('input',e=>{S.q=e.target.value.trim();shares()});
+let w=0;const all=()=>{drawDay();shares();property()};
+const ro=new ResizeObserver(()=>{if(innerWidth!==w){w=innerWidth;all()}});all();w=innerWidth;ro.observe(document.body);
+document.fonts?.ready.then(drawDay);
+}
+</script>
+</body>
+</html>
