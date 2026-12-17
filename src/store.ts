@@ -177,11 +177,17 @@ export async function claim(db: D1Database, key: string, everyMs: number, now: n
   return meta.changes > 0;
 }
 
-/** The newest saved close of each market's main index. */
-export async function closedThrough(db: D1Database): Promise<Partial<Record<Market, string>>> {
+/** When each claim starting with `prefix` was last given. */
+export async function claimed(db: D1Database, prefix: string): Promise<Map<string, number>> {
+  const { results } = await db.prepare("SELECT key, at FROM claims WHERE key LIKE ?1 || '%'").bind(prefix).all<{ key: string; at: number }>();
+  return new Map(results.map(r => [r.key.slice(prefix.length), r.at]));
+}
+
+/** The newest saved close of each market's main index, or null before the first one. Markets we do not follow are absent. */
+export async function closedThrough(db: D1Database): Promise<Partial<Record<Market, string | null>>> {
   const { results } = await db.prepare(`
     SELECT market, (SELECT max(date) FROM closes WHERE symbol = s.symbol) AS date FROM shares s WHERE kind = 'index' AND position = 0`).all<any>();
-  return Object.fromEntries(results.filter(r => r.date).map(r => [r.market, r.date]));
+  return Object.fromEntries(results.map(r => [r.market, r.date]));
 }
 
 /** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the Worker never reads the rows. */

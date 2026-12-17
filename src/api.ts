@@ -21,11 +21,20 @@ export type Base = {
 };
 export type LiveQuote = QuoteRow & { last: { date: string; close: number } | null; pct: number | null; since: string | null };
 /** What changes through the day. */
-export type Live = { now: number; quotes: Record<string, LiveQuote>; stars: string[]; sources: SourceRow[] };
+export type Live = {
+  now: number;
+  /** More markets are waiting to be read, so ask again at once. */
+  more: boolean;
+  quotes: Record<string, LiveQuote>; stars: string[]; sources: SourceRow[];
+};
 
 /** Something he can act on, in words that go straight to the screen. */
 class Refused extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 
 const json = (body: string, headers: Record<string, string> = {}, status = 200) =>
@@ -45,7 +54,7 @@ async function base(req: Request, { db }: Deps): Promise<Response> {
 }
 
 async function live(d: Deps): Promise<Response> {
-  await refresh(d);
+  const more = await refresh(d);
   const [list, shares, starred] = await Promise.all([quotes(d.db), followed(d.db), stars(d.db)]);
   const market = new Map(shares.map(i => [i.symbol, i.market])), from = await sources(d, list, market);
   const rows = list.filter(q => market.has(q.symbol)).map(({ points, ...q }) => {
@@ -54,7 +63,7 @@ async function live(d: Deps): Promise<Response> {
     const c = change(q.price, q.last ? [{ ...q.last, volume: null }] : [], m, q.session);
     return `${JSON.stringify(q.symbol)}:${JSON.stringify({ ...q, ...late, ...c }).slice(0, -1)},"points":${points}}`;
   });
-  return json(`{"now":${d.now()},"quotes":{${rows.join(',')}},"stars":${JSON.stringify(starred)},"sources":${JSON.stringify(from.rows)}}`);
+  return json(`{"now":${d.now()},"more":${more},"quotes":{${rows.join(',')}},"stars":${JSON.stringify(starred)},"sources":${JSON.stringify(from.rows)}}`);
 }
 
 async function find(q: string, { db, fetch }: Deps): Promise<Response> {

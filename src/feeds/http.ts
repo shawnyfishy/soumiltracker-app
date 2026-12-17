@@ -1,7 +1,11 @@
 /** A source did not answer, refused, or sent something that is not data. */
 export class FeedDown extends Error {
-  constructor(public source: string, public status: number) {
+  source: string;
+  status: number;
+  constructor(source: string, status: number) {
     super(`${source} is not responding (${status || 'no answer'})`);
+    this.source = source;
+    this.status = status;
   }
 }
 

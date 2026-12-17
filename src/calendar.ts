@@ -13,27 +13,34 @@ const RULES: Record<Market, { zone: string; hours: [string, string]; rest: numbe
 };
 export const zoneOf = (m: Market) => RULES[m].zone;
 
-const clocks = new Map<string, Intl.DateTimeFormat>();
-/** The wall clock at `zone`, written as if it were UTC, so two of them can be subtracted. */
-function wall(zone: string, at: number): number {
-  let f = clocks.get(zone);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-GB', {
-      timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    });
-    clocks.set(zone, f);
-  }
-  const p = Object.fromEntries(f.formatToParts(at).map(x => [x.type, x.value]));
-  return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}Z`);
-}
+// Asking for the time in another zone is slow, and Cloudflare allows 10 ms a visit.
+// So the clocks are made when the app starts, and each zone's distance from UTC is remembered by the hour.
+const clocks = new Map([...Object.values(RULES).map(r => r.zone), 'Europe/London'].map(zone => [zone, new Intl.DateTimeFormat('en-GB', {
+  timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+})]));
+const offsets = new Map<string, number>();
+const HOUR = 3600_000;
 
-export const dateIn = (zone: string, at: number) => new Date(wall(zone, at)).toISOString().slice(0, 10);
+/** How far `zone` is ahead of UTC at that moment. Clocks only ever change on the hour. */
+function ahead(zone: string, at: number): number {
+  const hour = Math.floor(at / HOUR) * HOUR, key = zone + hour;
+  let ms = offsets.get(key);
+  if (ms === undefined) {
+    const p = Object.fromEntries(clocks.get(zone)!.formatToParts(hour).map(x => [x.type, x.value]));
+    ms = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}Z`) - hour;
+    if (offsets.size > 5000) offsets.clear();
+    offsets.set(key, ms);
+  }
+  return ms;
+}
+for (const zone of clocks.keys()) ahead(zone, 0);
+
+export const dateIn = (zone: string, at: number) => new Date(at + ahead(zone, at)).toISOString().slice(0, 10);
 export const localDate = (m: Market, at: number) => dateIn(RULES[m].zone, at);
 
 function at(zone: string, date: string, time: string): number {
   const want = Date.parse(`${date}T${time}Z`);
-  const first = want - (wall(zone, want) - want);
-  return first - (wall(zone, first) - want); // a second pass settles the days a clock changes
+  return want - ahead(zone, want - ahead(zone, want)); // asking twice settles the days a clock changes
 }
 
 const weekday = (date: string) => new Date(`${date}T00:00Z`).getUTCDay();

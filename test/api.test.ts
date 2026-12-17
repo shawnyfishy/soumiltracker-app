@@ -66,6 +66,14 @@ describe('refreshing while the page is open', () => {
     await refresh(d);
     expect(yahoo()).toBe(0);
   });
+  test('one visit reads two markets at most, and says there is more to fetch', async () => {
+    await followAll('Dubai', 'Abu Dhabi', 'India');
+    at('2026-12-17T09:30Z');
+    const asked = async () => { y.urls.length = 0; const { more } = await live(); return [more, ['.QA', '.AE', 'FADGI', '.NS'].filter(e => y.urls.some(u => /5m/.test(u) && u.includes(e)))]; };
+    expect(await asked()).toEqual([true, ['.QA', '.AE']]);
+    expect(await asked()).toEqual([false, ['FADGI', '.NS']]);
+    expect(await asked()).toEqual([false, []]);
+  });
   test('all four daytime markets with 40 shares each stay inside the free limits', async () => {
     await followAll('Dubai', 'Abu Dhabi', 'India');
     for (const [m, end, n] of [['Qatar', '.QA', 22], ['Dubai', '.AE', 24], ['India', '.NS', 24]] as const)
