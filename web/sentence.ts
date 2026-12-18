@@ -5,7 +5,8 @@ import { INDEXES } from '../src/list.ts';
 import type { Market } from '../src/types.ts';
 
 const FLAT = 0.05, GULF_AND_INDIA = ['Qatar', 'Dubai', 'Abu Dhabi', 'India'] as const;
-type Move = { m: Market; pct: number };
+/** `since`: the change runs from that day's close, because a close in between is missing. */
+type Move = { m: Market; pct: number; since?: string | null };
 
 const headline = (m: Market) => INDEXES.find(i => i.market === m && i.position === 0)!.symbol;
 const doha = (at: number) => new Date(at + 3 * 3600_000).toISOString().slice(11, 16);
@@ -15,7 +16,8 @@ const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 const word = (pct: number) => (Math.abs(pct) < FLAT ? 'flat' : pct > 0 ? 'up' : 'down');
 
 /** "Qatar and the UAE closed lower, India was flat". Dubai and Abu Dhabi share a name only when they moved the same way. */
-function clause(moves: Move[], tense: 'past' | 'now'): string {
+function clause(all: Move[], tense: 'past' | 'now'): string {
+  const moves = all.filter(x => !x.since), gaps = all.filter(x => x.since);
   const groups = new Map<string, string[]>(), of = (m: Market) => moves.find(x => x.m === m);
   const dubai = of('Dubai'), abuDhabi = of('Abu Dhabi'), uae = dubai && abuDhabi && word(dubai.pct) === word(abuDhabi.pct);
   for (const x of moves) {
@@ -27,7 +29,11 @@ function clause(moves: Move[], tense: 'past' | 'now'): string {
     const many = names.length > 1;
     if (tense === 'now') return `${join(names)} ${many ? 'are' : 'is'} ${w}`;
     return `${join(names)} ${w === 'flat' ? (many ? 'were flat' : 'was flat') : w === 'up' ? 'closed higher' : 'closed lower'}`;
-  }).join(', ');
+  }).concat(gaps.map(({ m, pct, since }) => {
+    const w = word(pct), day = weekday(since!);
+    if (tense === 'now') return `${m} is ${w} since ${day}`;
+    return `${m} ${w === 'flat' ? `was level with ${day}` : `closed ${w === 'up' ? 'higher' : 'lower'} than on ${day}`}`;
+  })).join(', ');
 }
 
 export function sentence(l: Live): { head: string; sub: string } {
@@ -39,11 +45,11 @@ export function sentence(l: Live): { head: string; sub: string } {
   for (const m of GULF_AND_INDIA) {
     const today = sessionOn(m, localDate(m, now)), p = phase(m, now), q = fresh(m);
     if (p === 'open' || p === 'after') {
-      if (q && q.session === today!.date) (p === 'open' ? trading : done).push({ m, pct: q.pct! });
+      if (q && q.session === today!.date) (p === 'open' ? trading : done).push({ m, pct: q.pct!, since: q.since });
       continue;
     }
     if (p === 'before') opening.push([m, today!.open]); else shut.push(m);
-    if (q) last.set(q.session, [...(last.get(q.session) ?? []), { m, pct: q.pct! }]);
+    if (q) last.set(q.session, [...(last.get(q.session) ?? []), { m, pct: q.pct!, since: q.since }]);
   }
 
   let head: string;

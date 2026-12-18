@@ -7,7 +7,9 @@ import { tag, over } from './note.ts';
 /* ---------- small templates ---------- */
 export const star=s=>`<button type="button" class="star" data-star="${esc(s.id)}" aria-pressed="${stars.has(s.id)}" aria-label="Star ${esc(s.n)}">${STAR}</button>`;
 export const add=s=>`<button type="button" class="add" data-cmp="${esc(s.id)}" aria-pressed="${cmp.some(c=>c[0]===s.id)}" aria-label="Compare ${esc(s.n)}">${PLUS}</button>`;
-export const mover=s=>`<button type="button" class="row" data-open="${esc(s.id)}">${dot(s.h)}<span><b>${esc(s.n)}</b><small>${esc(s.m)}</small></span><span>${money(s.p,s.c)}<br><small class="${dir(s.d)}">${chg(s.d)}</small></span></button>`;
+/** "on Thursday" beside a move that is not today's, or nothing. */
+export const onDay=s=>s.session===TODAY&&!s.since?'':`<small class="tg"> ${esc(over(s,TODAY))}</small>`;
+export const mover=s=>`<button type="button" class="row" data-open="${esc(s.id)}">${dot(s.h)}<span><b>${esc(s.n)}</b><small>${esc(s.m)}</small></span><span>${money(s.p,s.c)}<br><small class="${dir(s.d)}">${chg(s.d)}</small>${onDay(s)}</span></button>`;
 export const tile=s=>{const p=path(thin(s.h,60),240,110,8);return`<button type="button" class="tile t-${key(s.m)}" data-open="${esc(s.id)}"><svg viewBox="0 0 240 110" preserveAspectRatio="none" aria-hidden="true"><path d="${p}L240 110L0 110Z" fill="currentColor" opacity=".14"/><path d="${p}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg><span class="a">${esc(s.n)}<small>${esc(s.m)}</small></span><span class="n">${money(s.p,s.c)}</span><span class="d">${[s.d==null?'':chg(s.d)+' '+over(s,TODAY),tag(s,TODAY)??''].filter(Boolean).join(', ')}</span></button>`};
 export const flip=m=>`<div class="flip" data-flip="${esc(m)}">${['days','hours','min','sec'].map(u=>`<span><b>00</b>${u}</span>`).join('')}</div>`;
 export const heat=c=>{const k=clamp(c/4,-1,1);return`rgb(${mixc(hex('#efeeeb'),hex(k>0?'#86d3a8':'#f2a48f'),Math.abs(k)**.75)})`};
@@ -31,7 +33,7 @@ export const shareCols=()=>[
   {k:'n',t:'Company',v:s=>s.n,h:s=>`<div class="who">${star(s)}<span><button type="button" class="nm" data-open="${esc(s.id)}">${esc(s.n)}</button><small>${esc(s.s)}, ${esc(s.m)}</small></span></div>`},
   {k:'z',t:'Past year',c:'p2',h:s=>spark(s.h)},
   {k:'p',t:'Price',v:s=>s.q$,h:s=>ui.riyals?money(s.q$,'QAR'):money(s.p,s.c)},
-  {k:'d',t:'Today',v:s=>s.d,h:s=>{const t=tag(s,TODAY);return col(s.d)+(t?` <small class="tg">${esc(t)}</small>`:'')}},
+  {k:'d',t:'Today',v:s=>s.d,h:s=>{const t=tag(s,TODAY);return col(s.d)+onDay(s)+(t?` <small class="tg">${esc(t)}</small>`:'')}},
   {k:'m1',t:'1 month',c:'p1',v:s=>s.m1,h:s=>col(s.m1,1)},
   {k:'m3',t:'3 months',c:'p3',v:s=>s.m3,h:s=>col(s.m3,1)},
   {k:'y1',t:'1 year',c:'p2',v:s=>s.y1,h:s=>col(s.y1,1)},

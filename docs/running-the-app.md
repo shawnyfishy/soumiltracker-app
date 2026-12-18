@@ -41,7 +41,7 @@ You will see it on the Sources page, and on the prices themselves: "Yahoo Financ
    - A normal answer: the problem is ours. Run `npx wrangler tail` and open the app to see the error.
 3. **Yahoo changed its format.** Save the new answer as a file in `test/fixtures/`, write a test in `test/yahoo.test.ts` that fails on it, fix `src/feeds/yahoo.ts` until it passes, then `npm test` and deploy.
 4. **Missing days after a long outage.** `node scripts/first-load.mjs --live` adds the missing closes. It never changes a close that is already saved.
-5. **A share split.** The price jumps, the app holds it as "checking", and it stays held. Check the split on the exchange's site. Then stop following the share and follow it again from the search box: that reloads its year of prices, adjusted for the split.
+5. **A share split.** When Yahoo lists the split, the app reloads that share's year of prices by itself. When Yahoo has not listed it yet, the jump is held as "checking". If a share is still "checking" the next day, look for a split on the exchange's site, then stop following the share and follow it again from the search box: that reloads its year of prices, adjusted for the split.
 6. **FRED says no.** The key may have expired. Get a new one and run `npx wrangler secret put FRED_KEY`.
 7. **Dubai property overdue.** Data Dubai publishes its files on GitHub (`datadubai/dubai-real-estate-dld`). If the file moved, update the address in `src/property/dubai.ts`.
 
@@ -50,15 +50,15 @@ You will see it on the Sources page, and on the prices themselves: "Yahoo Financ
 India comes every 3 months, Abu Dhabi every 6. Each update is one file and one command.
 
 **India** (National Housing Bank RESIDEX, one release per quarter, about three months after the quarter ends):
-1. Open the newest RESIDEX press release on nhb.org.in (linked from its "About Residex" page) and read each city's price per square foot.
+1. Open the RESIDEX portal, residex.nhbonline.org.in, and read each city's price per square foot for the new quarter. National Housing Bank announces each release on nhb.org.in.
 2. Add one row per city to `data/india.csv`: `city,quarter_end,price_sqft,year_change,valuations`.
-3. `npm run import:india` shows old and new figures side by side on this PC. Read them.
+3. `npm run import:india` loads this PC's copy first (the one `npm run dev` shows) and prints old and new figures side by side. Read them.
 4. `npm run import:india -- --live` loads the real app. A move over 25% stops it: check that line against the report, then add `--confirm`.
 5. Commit the file.
 
 **Abu Dhabi** (Abu Dhabi Real Estate Centre report, each half year):
 1. Add the four rows for the half year to `data/abu-dhabi.csv`: `measure,period,year_change`, with the period written like `2027-H1`.
-2. `npm run import:abudhabi`, then `npm run import:abudhabi -- --live`, the same way.
+2. `npm run import:abudhabi` (this PC's copy), then `npm run import:abudhabi -- --live`, the same way.
 3. Commit the file.
 
 ## Adding a holiday
@@ -84,7 +84,16 @@ For anything older than 7 days, keep your own copy: once a month, `npx wrangler 
 
 ## Changing the code
 
-`npm test`, `npm run check` and `npm run test:browser`, then `npx wrangler deploy`. To see the app on this PC with real prices: `npx wrangler dev --port 4321 --persist-to .wrangler/local`, then open http://localhost:4321.
+`npm test`, `npm run check` and `npm run test:browser`, then `npx wrangler deploy`.
+
+To see the app on this PC with real prices, first fill this PC's copy of the database, once:
+```
+npx wrangler d1 migrations apply soumil --local
+node scripts/first-load.mjs
+npm run import:india
+npm run import:abudhabi
+```
+Then `npm run dev` and open http://localhost:4321. All of these use the same copy, in `.wrangler/state`. The file `.dev.vars` sets `LOCAL=1`, which skips the login on this PC only; it is never sent to Cloudflare. On a new PC, create it with that one line.
 
 ## Who to ask
 

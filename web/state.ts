@@ -27,6 +27,8 @@ export const hh = (ms: number) => hoursOn(dohaDate(ms), ms);
 export const shift = (date: string, days: number) => new Date(Date.parse(date + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10);
 
 /** The market is trading and the price on screen is from this session. */
+/** The exchange is trading now, whether or not today's first price has come in. */
+export const trading = (m: Market) => phase(m, nowMs()) === 'open';
 export const open = (m: Market) => phase(m, nowMs()) === 'open' && MAIN[m]?.session === localDate(m, nowMs());
 export const live = (m: Market, session: string) => phase(m, nowMs()) === 'open' && session === localDate(m, nowMs());
 /** The next opening or closing: [kind, moment, the holiday that may cancel it]. */

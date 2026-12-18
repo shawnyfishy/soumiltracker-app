@@ -10,12 +10,17 @@ import { openSheet } from '../sheet.ts';
 /* ================= PROPERTY ================= */
 let place='Dubai',budget=load('budget',1500000),bedn='1 bed';
 const LO=Math.log(2e5),HI=Math.log(2e7),toB=v=>{const b=Math.exp(LO+(HI-LO)*v/1000),r=10**Math.max(3,Math.floor(Math.log10(b))-1)*(b<1e6?1:.5);return Math.round(b/r)*r};
+const WHY={Dubai:'They come from Dubai Land Department records, published by Data Dubai, and are read every morning.',
+  India:'They are added by hand from the National Housing Bank’s RESIDEX, once a quarter.',
+  'Abu Dhabi':'They are added by hand from the Abu Dhabi Real Estate Centre’s report, every six months.'};
 export const Property={
   html(arg){if(['Dubai','India','Abu Dhabi'].includes(arg))place=arg;return`<div class="mid bi">${seg('pl',[['Dubai'],['India'],['Abu Dhabi']],place)}</div><div id="prop"></div>`},
   mount(){wire('pl',p=>{place=p;history.replaceState(null,'','#/property/'+encodeURIComponent(p));this.show()});this.show()},
   budget(c,txt){return`<section class="card bi" style="--i:2;margin-top:40px"><div class="budget"><div><h3>What your money buys</h3><strong id="b-q"></strong><p class="sub" id="b-l"></p></div><label><span class="sr">Budget in riyals</span><input type="range" id="b-r" min="0" max="1000" value="${Math.round((Math.log(budget)-LO)/(HI-LO)*1000)}"></label></div>${txt}</section>`},
   show(){
     const el=$('#prop');this.t=null;
+    if(place==='Dubai'?!V.homes.dubai||!V.city.length:place==='India'?!IND.length:!V.homes.abuDhabi){
+      el.innerHTML=`<h1 class="bi">${place} home prices are not loaded yet.</h1><p class="lede bi" style="--i:1">${WHY[place]} Nothing is shown until then.</p>`;return reveal()}
     if(place==='Dubai'){
       const up=DXB.filter(a=>a.y>0).length,old=V.city[0];
       el.innerHTML=`<h1 class="bi">Dubai homes cost about ${Math.round(Math.abs(CITYY))}% ${CITYY<0?'less':'more'} than the year before.</h1><p class="lede bi" style="--i:1">The middle price averaged AED ${N(Math.round(C12))} per sq ft over the 12 months to ${monthYear(C0[0])}. ${day(C0[0],{month:'long'})} alone is at AED ${N(Math.round(C0[1]))}, with late sales still being registered.</p>

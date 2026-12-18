@@ -88,14 +88,14 @@ let rule=null;
 ws.addEventListener('message',m=>{const d=JSON.parse(m.data);if(d.method==='Fetch.requestPaused')paused(d.params)});
 async function paused(p){const r=p.request,u=new URL(r.url);let x=null;try{x=rule?await rule(u.pathname+u.search,r.method,r.postData):null}catch(e){errs.push('rule: '+e.message)}
   if(x==='fail')return C('Fetch.failRequest',{requestId:p.requestId,errorReason:'InternetDisconnected'});
-  if(x)return C('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:x.status||200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}],body:Buffer.from(JSON.stringify(x.body??{})).toString('base64')});
+  if(x)return C('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:x.status||200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'},...(x.headers??[])],body:Buffer.from(JSON.stringify(x.body??{})).toString('base64')});
   return C('Fetch.continueRequest',{requestId:p.requestId})}
 async function states(){
   const real=async p=>(await fetch(BASE+p)).json(),L0=await real('/api/live'),B0=await real('/api/base');
-  let extra=false,starList=null;const ARMX={symbol:'ARMX.AE',code:'ARMX',name:'Aramex',fullName:'Aramex PJSC',market:'Dubai',currency:'AED',kind:'share',position:99};
-  const base=()=>{const b=structuredClone(B0);if(extra){b.shares.push(ARMX);b.history['ARMX.AE']=b.history['EMAAR.AE'].map(([d,c])=>[d,+(c/6).toFixed(2)])}return b};
+  let extra=false,starList=null,baseF=null;const LOGIN=`http://127.0.0.1:${PORT}/cdn-cgi/access/login`;const ARMX={symbol:'ARMX.AE',code:'ARMX',name:'Aramex',fullName:'Aramex PJSC',market:'Dubai',currency:'AED',kind:'share',position:99};
+  const base=()=>{const b=structuredClone(B0);if(extra){b.shares.push(ARMX);b.history['ARMX.AE']=b.history['EMAAR.AE'].map(([d,c])=>[d,+(c/6).toFixed(2)])}baseF?.(b);return b};
   const live=f=>{const l=structuredClone(L0);if(starList)l.stars=starList;if(extra)l.quotes['ARMX.AE']={...l.quotes['EMAAR.AE'],symbol:'ARMX.AE',price:2.41};f?.(l);return l};
-  const set=f=>{rule=async(p,m,body)=>{
+  const set=(f,g=null)=>{baseF=g;rule=async(p,m,body)=>{
     if(p.startsWith('/api/base'))return{body:base()};
     if(p.startsWith('/api/live'))return{body:live(f)};
     if(p==='/api/stars'&&m==='PUT'){starList=JSON.parse(body);return{body:{}}}
@@ -106,6 +106,7 @@ async function states(){
   const go=async(h,ms=1200)=>{await C('Page.navigate',{url:BASE+'/?s'+(++go.n)+h});await zz(ms)};go.n=0;
   const text=s=>J(`return document.querySelector(${JSON.stringify(s)})?.textContent??null`);
   const lane=m=>J(`return [...document.querySelectorAll('#day .lane')].find(l=>l.textContent.includes(${JSON.stringify(m)})).querySelector('.v').textContent`);
+  const sec=s=>J(`return document.querySelector(${JSON.stringify(s)})?.closest('section')?.textContent??null`);
   const row=w=>J(`return [...document.querySelectorAll('.srcs tbody tr')].find(r=>r.textContent.startsWith(${JSON.stringify(w)})).textContent`);
   const tileOf=n=>J(`return [...document.querySelectorAll('#stars .tile')].find(t=>t.textContent.includes(${JSON.stringify(n)}))?.querySelector('.d').innerHTML??null`);
   const q=(sym,x)=>l=>Object.assign(l.quotes[sym],x);
@@ -145,6 +146,28 @@ async function states(){
     // our own server out of reach
     set();await go('#/today');await offline();ok('offline: the page stays and says so',/^You are offline\. Prices from \d\d:\d\d\.$/.test(await text('#off'))&&!!await text('h1'),await text('#off'));
     set();await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(900);ok('back online: the notice goes',await J(`return document.querySelector('#off').hidden`));
+    // an expired login: Cloudflare sends every request to its login page, on another address
+    set();await go('#/today');rule=async p=>p.startsWith('/api/')?{status:302,headers:[{name:'Location',value:LOGIN}]}:null;
+    await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(900);
+    ok('login expired: the page says to reload, not offline',await text('#off')==='Your login has expired. Reload the page to sign in again.',await text('#off'));
+    // the property figures not loaded yet, as on launch day
+    set(null,b=>{b.property.dubai=null;b.property.india=null;b.property.abuDhabi=null});
+    for(const p of ['Dubai','India','Abu Dhabi']){await go('#/property/'+encodeURIComponent(p));const h=await text('#view h1');ok(`no ${p} property figures: the page says so`,h===`${p} home prices are not loaded yet.`,h)}
+    await go('#/today');ok('no property figures: Today still draws',/Star a share|QNB/.test(await text('#stars')??''),await text('#view h1'));
+    // a Saturday: every move is from an earlier day
+    set(l=>{l.now=Date.parse('2026-12-19T09:00Z')});await go('#/shares');
+    ok('Saturday: Shares does not call Thursday\'s moves today',/^\d+ of your \d+ shares rose on their last day of trading\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    ok('Saturday: the table names the day',/on Thursday/.test(await text('#st tbody')??''),(await text('#st tbody'))?.slice(0,140));
+    await go('#/today');ok('Saturday: the movers name the day',/on Thursday/.test(await text('.rows')??''),await text('.rows'));
+    const hs=await sec('.heat');ok('Saturday: the heat map names the day',!/Every share today/.test(hs??'')&&/on Thursday/.test(hs??''),hs?.slice(0,160));
+    await go('#/markets/Qatar');ok('Saturday: the market heading names the day',/closed 0\.12% lower on Thursday\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    // a Friday with India trading and Qatar shut
+    set(l=>{l.now=Date.parse('2026-12-18T09:00Z');for(const x of Object.values(l.quotes))if(/\.NS$|^\^(NSEI|BSESN)$/.test(x.symbol))x.session='2026-12-18'});await go('#/shares');
+    ok('Friday: Shares counts only the shares that traded today',/^\d+ of the 16 shares that traded today rose\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    // a market that has opened before its first price of the day comes in
+    set(l=>{l.now=Date.parse('2026-12-18T07:05Z')});await go('#/markets/Abu%20Dhabi');
+    ok('open, no price yet: the heading does not say closed',await text('#view h1')==='Abu Dhabi is open. No price yet today.',await text('#view h1'));
+    ok('open, no price yet: the last change names its day',/at the close on Thursday/.test(await text('#mk-d')??''),await text('#mk-d'));
     // following, by keyboard alone, with the compare list as a new visitor has it
     await J('localStorage.clear()');await go('#/today');await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'aramex'});await zz(1000);
     ok('search offers what is not followed yet',/Not followed yet/.test(await text('#hits'))&&/Aramex/.test(await text('#hits'))&&/Follow/.test(await text('#hits')),await text('#hits'));
@@ -166,7 +189,9 @@ async function states(){
       await offline();const o=await J(`const n=document.querySelector('#off');const r=n.getBoundingClientRect();return !n.hidden&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth?'':'outside'`);ok(w0+'px: the offline notice fits',o==='',o)}
   }finally{rule=null;await C('Fetch.disable');await C('Emulation.setEmulatedMedia',{features:[]});
     // Chrome reports the refused and failed requests made on purpose above.
-    for(let i=errs.length-1;i>=0;i--)if(/ERR_INTERNET_DISCONNECTED|status of 409|^409 \S+\/api\/shares$/.test(errs[i]))errs.splice(i,1)}
+    for(let i=errs.length-1;i>=0;i--)if(/ERR_INTERNET_DISCONNECTED|status of 409|^409 \S+\/api\/shares$/.test(errs[i])||errs[i].includes('/cdn-cgi/access/login'))errs.splice(i,1);
+    // The pretend login page above is on another address, as Cloudflare's is.
+    for(let i=away.length-1;i>=0;i--)if(away[i].startsWith(LOGIN))away.splice(i,1)}
 }
 try{if(!only||only==='d')await desk();if(!only||only==='w')await widths();if(!only||only==='s')await states();
   ok('no request leaves localhost',!away.length,away.slice(0,3).join(' '));ok('no console errors',!errs.length,errs.slice(0,3).join(' | '));

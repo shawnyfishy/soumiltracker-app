@@ -65,6 +65,14 @@ describe('the sentence at the top of Today', () => {
     const l = at('2026-12-19T12:00', { Qatar: [-0.12, '2026-12-17'], Dubai: [-0.4, '2026-12-18'], 'Abu Dhabi': [-0.2, '2026-12-18'], India: [0.6, '2026-12-18'], USA: [-1, '2026-12-18'] });
     expect(sentence(l)).toEqual({ head: 'On Friday, the UAE closed lower, India closed higher. On Thursday, Qatar closed lower.', sub: 'Wall Street closed 1.00% lower.' });
   });
+  test('a change across a missing close names the day it is measured from', () => {
+    // Monday evening. Friday's Dubai close was never saved, so Dubai's change runs from Thursday's close.
+    const l = at('2026-12-21T16:30', { Qatar: [-0.2, '2026-12-21'], Dubai: [-0.5, '2026-12-21'], 'Abu Dhabi': [-0.3, '2026-12-21'], India: [0.2, '2026-12-21'] });
+    l.quotes['DFMGI.AE'].since = '2026-12-17';
+    expect(sentence(l).head).toBe('Qatar and Abu Dhabi closed lower, India closed higher, Dubai closed lower than on Thursday.');
+    l.now = Date.parse('2026-12-21T12:00+03:00');
+    expect(sentence(l).head).toBe('Qatar and Abu Dhabi are down, India is up, Dubai is down since Thursday so far.');
+  });
   test('Wall Street flat, or late', () => {
     expect(sentence(at('2026-12-17T19:18', { ...EVENING, USA: 0.02 })).sub).toBe('Wall Street is still trading, flat so far.');
     expect(sentence(at('2026-12-17T19:18', { ...EVENING, USA: [2, '2026-12-17', 'late'] })).sub).toBe('');

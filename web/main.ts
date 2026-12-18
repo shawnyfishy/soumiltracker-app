@@ -57,6 +57,13 @@ hooks.left=id=>{if(shown===id)shut()};
 
 const get=async(u:string):Promise<any>=>{const r=await fetch(u,{headers:{accept:'application/json'}});if(!r.ok)throw new Error(r.status===403?'This page is private.':'The prices could not load. Try again in a minute.');return r.json()};
 let seen='',timer=0;
+// A failed request means offline, or a login that has run out: Cloudflare then sends every request to its
+// login page on another address, which the browser refuses. Asking again without following tells them apart.
+async function unreachable(){
+  try{const r=await fetch('/api/live',{redirect:'manual',cache:'no-store',headers:{accept:'application/json'}});
+    if(r.type==='opaqueredirect'||r.status===401||r.status===403)return'Your login has expired. Reload the page to sign in again.'}catch{/* offline */}
+  const f=checked();return f?offline(f,TODAY):'You are offline.';
+}
 async function pull(force=false){
   clearTimeout(timer);
   if(document.hidden&&view)return;
@@ -68,7 +75,7 @@ async function pull(force=false){
   }catch(e){
     // The page keeps what it last loaded and says how old it is.
     if(!view)main.innerHTML=`<h1 class="bi">${esc(e.message)}</h1>`;
-    else{const f=checked();off.textContent=e instanceof TypeError?(f?offline(f,TODAY):'You are offline.'):e.message;off.hidden=false}
+    else{off.textContent=e instanceof TypeError?await unreachable():e.message;off.hidden=false}
     timer=setTimeout(pull,60000);
   }
 }
