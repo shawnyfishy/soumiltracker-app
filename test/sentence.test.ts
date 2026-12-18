@@ -71,7 +71,22 @@ describe('the sentence at the top of Today', () => {
     l.quotes['DFMGI.AE'].since = '2026-12-17';
     expect(sentence(l).head).toBe('Qatar and Abu Dhabi closed lower, India closed higher, Dubai closed lower than on Thursday.');
     l.now = Date.parse('2026-12-21T12:00+03:00');
-    expect(sentence(l).head).toBe('Qatar and Abu Dhabi are down, India is up, Dubai is down since Thursday so far.');
+    expect(sentence(l).head).toBe('Qatar and Abu Dhabi are down, India is up so far. Dubai is down since Thursday’s close.');
+  });
+  test('markets measured from the same earlier day share one phrase', () => {
+    // A Friday evening on which Thursday's UAE closes were never saved.
+    const l = at('2026-12-18T20:30', { Qatar: [-0.12, '2026-12-17'], Dubai: [-0.4, '2026-12-18'], 'Abu Dhabi': [-0.2, '2026-12-18'], India: [0.6, '2026-12-18'] });
+    l.quotes['DFMGI.AE'].since = l.quotes['FADGI.FGI'].since = '2026-12-16';
+    expect(sentence(l).head).toBe('India closed higher, the UAE closed lower than on Wednesday. Qatar is closed today.');
+    l.now = Date.parse('2026-12-18T12:00+03:00');
+    expect(sentence(l).head).toBe('India is up so far. The UAE is down since Wednesday’s close. Qatar is closed today.');
+  });
+  test('Wall Street across a missing close names the day', () => {
+    const l = at('2026-12-17T19:18', EVENING);
+    l.quotes['^GSPC'].since = '2026-12-15';
+    expect(sentence(l).sub).toBe('Wall Street is still trading, up 2.45% since Tuesday’s close.');
+    l.now = Date.parse('2026-12-18T10:00+03:00');
+    expect(sentence(l).sub).toBe('Wall Street closed 2.45% higher than on Tuesday.');
   });
   test('Wall Street flat, or late', () => {
     expect(sentence(at('2026-12-17T19:18', { ...EVENING, USA: 0.02 })).sub).toBe('Wall Street is still trading, flat so far.');

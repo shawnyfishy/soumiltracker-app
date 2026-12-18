@@ -102,6 +102,8 @@ Every call the build made that the plan did not spell out, in the order they wer
 - **Declined by the reviewer, the people-only steps and keeping src/proof.ts.** Stands as already ruled in Task 11. *If wrong:* None.
 - **This plan's workspace (.superpowers/sdd/2026-12-17-soumil-tracker-plan/) is kept, not deleted.** Tasks 11 and 12 are still open for the launch steps, and their briefs and this ledger are how the launch resumes. *If wrong:* A git-ignored folder stays on disk until launch.
 
+- **Checked on the real app after the fixes: markets measured from the same earlier close now share one phrase ("the UAE closed lower than on Wednesday"), and the Wall Street line names the day too.** The first fix repeated itself on a real Friday and still said "so far" for a two-day move. *If wrong:* None found.
+
 ## Left for later
 
 - One failed group of 20 marks every share in that market as not responding (src/feeds/yahoo.ts many() uses Promise.all); matters only past 20 followed shares in one market.
