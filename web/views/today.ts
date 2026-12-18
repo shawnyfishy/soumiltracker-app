@@ -15,7 +15,7 @@ let swept=false;
 /** The day the panel shows: today from 06:00, yesterday before that. */
 const panelDay=()=>now()<6?shift(TODAY,-1):TODAY;
 /** Where the free feed left a market's line short or empty on the day shown. */
-const gaps=()=>{const D0=panelDay();return LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0);if(!hs||i.session!==D0||i.d==null)return'';if(!i.day.t.length)return` ${m}’s line is missing from the free feed.`;return i.day.t[0]>hs[0]+.2?` No ${m} prices before ${clock(i.day.t[0])}.`:''}).join('')};
+const gaps=()=>{const D0=panelDay();return LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0);if(!hs||i.session!==D0||i.d==null)return'';if(i.day.t.length<2)return` ${m}’s line is missing from the free feed.`;return i.day.t[0]>hs[0]+.2?` No ${m} prices before ${clock(i.day.t[0])}.`:''}).join('')};
 export const Today={
   html(){
     const S=SH.filter(s=>s.d!=null).sort((a,b)=>b.d-a.d),soon=ORDER.map(m=>[m,...when(m)]).sort((a,b)=>a[2]-b[2]);
@@ -48,8 +48,8 @@ function dayPanel(){const D0=panelDay(),tnow=()=>hoursOn(D0,nowMs());
   const el=$('#day'),svg=$(':scope>svg',el),sun=$('.sun',el),moon=$('.moon',el),big=$('.dayhead strong',el),knob=$('.head2 .pill',el),lanes=$$('.lane',el),play=$('#play'),end=()=>Math.min(24,tnow());
   let g={},t=end(),run=0,fail=0;
   // A lane draws only a price from the day shown. A market that is shut that day gets no line.
-  const lane=LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0),mine=!!hs&&i.session===D0&&i.v!=null,line=mine&&i.day.t.length>0,
-    // The day's price with no line from the free feed: one moment, at the time of the price.
+  const lane=LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0),mine=!!hs&&i.session===D0&&i.v!=null,line=mine&&i.day.t.length>1,
+    // The day's price with no line from the free feed (one moment is not a line): one point, at the time of the price.
     one=mine&&!line&&i.asOf!=null&&i.d!=null,v=line?i.day.v.map(x=>pct(x,i.v)):one?[i.d]:[];
     return{i,v,lim:Math.max(.5,...v.map(Math.abs)),open:hs?hs[0]:null,close:hs?hs[1]:null,t:line?i.day.t:one?[hoursOn(D0,i.asOf)]:[]}});
   const X=h=>g.a+(h-6)/18*(g.b-g.a);

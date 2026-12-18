@@ -104,6 +104,8 @@ Every call the build made that the plan did not spell out, in the order they wer
 
 - **Checked on the real app after the fixes: markets measured from the same earlier close now share one phrase ("the UAE closed lower than on Wednesday"), and the Wall Street line names the day too.** The first fix repeated itself on a real Friday and still said "so far" for a two-day move. *If wrong:* None found.
 
+- **A lane needs at least two moments to count as a line; with only the closing price it shows a dot and the note says the line is missing.** On 18 December Yahoo sent Dubai only its 15:00 close, and the note read "No Dubai prices before 14:00", which is Dubai's close in Doha time. *If wrong:* None found.
+
 ## Left for later
 
 - One failed group of 20 marks every share in that market as not responding (src/feeds/yahoo.ts many() uses Promise.all); matters only past 20 followed shares in one market.

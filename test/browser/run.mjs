@@ -134,6 +134,9 @@ async function states(){
     set();await go('#/today');const under=await text('.note.under');ok('day starts late: the note says from when',/No Abu Dhabi prices before 1\d:\d\d\./.test(under),under);
     set(q('DFMGI.AE',{points:[]}));await go('#/today');const du=await lane('Dubai');ok('no line: Dubai still shows its price',/6,864\.24/.test(du),du);
     ok('no line: the note says which line is missing',/Dubai’s line is missing from the free feed\./.test(await text('.note.under')),await text('.note.under'));
+    // only the closing price, as Yahoo sent for Dubai on 18 December: one point is not a line
+    set(q('DFMGI.AE',{points:[[Date.parse('2026-12-17T11:00Z'),6864.24]]}));await go('#/today');
+    ok('one point: the note says the line is missing, not when prices start',/Dubai’s line is missing from the free feed\./.test(await text('.note.under'))&&!/No Dubai prices before/.test(await text('.note.under')),await text('.note.under'));
     // a session missing before
     set(q('FADGI.FGI',{since:'2026-12-15'}));await go('#/markets/Abu%20Dhabi');ok('a change across a gap says since when',/since Tuesday/.test(await text('#mk-d')),await text('#mk-d'));
     // property late, Abu Dhabi shares
