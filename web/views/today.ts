@@ -13,15 +13,17 @@ const skyAt=t=>{let i=SKY.findLastIndex(r=>r[0]<=t);i=clamp(i,0,SKY.length-2);co
 let swept=false;
 /** The day the panel shows: today from 06:00, yesterday before that. */
 const panelDay=()=>now()<6?shift(TODAY,-1):TODAY;
+/** Where the free feed left a market's line short or empty on the day shown. */
+const gaps=()=>{const D0=panelDay();return LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0);if(!hs||i.session!==D0||i.d==null)return'';if(!i.day.t.length)return` ${m}’s line is missing from the free feed.`;return i.day.t[0]>hs[0]+.2?` No ${m} prices before ${clock(i.day.t[0])}.`:''}).join('')};
 export const Today={
   html(){
-    const S=[...SH].sort((a,b)=>b.d-a.d),soon=ORDER.map(m=>[m,...when(m)]).sort((a,b)=>a[2]-b[2]);
+    const S=SH.filter(s=>s.d!=null).sort((a,b)=>b.d-a.d),soon=ORDER.map(m=>[m,...when(m)]).sort((a,b)=>a[2]-b[2]);
     return`<h1 class="bi">${esc(SAY.head)}</h1><p class="lede bi" style="--i:1">${esc(SAY.sub)} Drag through the day to see how it went.</p>
     <section class="day bi" id="day" style="--i:2" aria-label="The trading day"><div class="sun"></div><div class="moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.500 2.200A10 10 0 1 0 21.800 15 8 8 0 0 1 15.500 2.200z"/></svg></div><svg aria-hidden="true"></svg>
       ${LANES.map((m,i)=>`<div class="lane" data-i="${i}"><button type="button" data-go="#/markets/${encodeURIComponent(m)}">${flag(m)}<span><b>${m}</b><small>${MAIN[m].n}</small></span></button><div class="v"></div></div>`).join('')}
       <div class="dayhead"><div><strong></strong><p>${esc(day(panelDay(),{weekday:'long',day:'numeric',month:'long'}))}, Doha</p></div><div><button type="button" class="pill xs" id="play">Play the day</button></div></div>
       <div class="head2"><div class="pill" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="360"></div></div></section>
-    <p class="note under">The dashed line is the previous close. Each line has its own scale, so compare the percentages, not the heights. Abu Dhabi prices before 11:00 are missing from the free feed.</p>
+    <p class="note under">The dashed line is the previous close. Each line has its own scale, so compare the percentages, not the heights.${gaps()}</p>
     <section class="block rise"><div class="bar2"><h2>Starred</h2><p class="note">Tap the star on any share to keep it here. <a href="#/shares">See all ${SH.length}</a></p></div><div class="tiles" id="stars"></div></section>
     <section class="block two"><div class="card rise"><h3>Biggest moves</h3><p class="sub">Out of ${SH.length} shares followed today</p><div class="rows"><div><h4>Up most</h4>${S.slice(0,4).map(mover).join('')}</div><div><h4>Down most</h4>${S.slice(-4).reverse().map(mover).join('')}</div></div></div>
       <div class="card rise"><h3>${esc(soon[0][0])} ${soon[0][1]} in</h3>${flip(soon[0][0])}${soon.slice(1).map(([m,w,h])=>`<div class="ev"><span>${flag(m)}${m} ${w}</span><span>${dayname(h)} ${clock(hh(h))}</span></div>`).join('')}<p class="src">Doha time.${soon.filter(x=>x[3]).map(([m,,h,u])=>` ${m} may stay shut on ${day(h,{weekday:'long',timeZone:'Asia/Qatar'})} for ${u}, if the exchange says so.`).join('')}</p></div></section>
@@ -35,7 +37,7 @@ export const Today={
     const conv=()=>{const v=parseFloat($('#amt').value.replace(/[^\d.]/g,''))||0;$('#conv').innerHTML=[['Indian rupees','INR'],['UAE dirhams','AED'],['US dollars','USD']].map(([n,c])=>`<div><dt>${n}</dt><dd>${SYM[c]}${(v/RATE[c]).toLocaleString(c==='INR'?'en-IN':'en-US',{maximumFractionDigits:2,minimumFractionDigits:2})}</dd></div>`).join('')};
     $('#amt').addEventListener('input',conv);$('#amt').addEventListener('blur',e=>{const v=parseFloat(e.target.value.replace(/[^\d.]/g,''))||0;e.target.value=N(v)});conv();this.size();
   },
-  stars(){const el=$('#stars');if(el)el.innerHTML=[...stars].map(share).filter(Boolean).map(tile).join('')||'<p class="note">No starred shares yet.</p>'},
+  stars(){const el=$('#stars');if(el)el.innerHTML=[...stars].map(share).filter(Boolean).map(tile).join('')||'<p class="note">Star a share to keep it here.</p>'},
   size(){const L=V.city.slice(-36);if(L.length)chart($('#homes'),{x:L.map(r=>MS(r[0])),lines:[{v:L.map(r=>r[1])}],fy:v=>'AED '+N(v),fx:t=>day(t,{month:'long',year:'numeric'}),ticks:dateTicks(L.map(r=>MS(r[0])),3),area:true});drawDay?.()},
   leave(){stopDay?.()}
 };
@@ -45,7 +47,10 @@ function dayPanel(){const D0=panelDay(),tnow=()=>hoursOn(D0,nowMs());
   const el=$('#day'),svg=$(':scope>svg',el),sun=$('.sun',el),moon=$('.moon',el),big=$('.dayhead strong',el),knob=$('.head2 .pill',el),lanes=$$('.lane',el),play=$('#play'),end=()=>Math.min(24,tnow());
   let g={},t=end(),run=0,fail=0;
   // A lane draws only a price from the day shown. A market that is shut that day gets no line.
-  const lane=LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0),line=!!hs&&i.session===D0&&i.v!=null&&i.day.t.length>0,v=line?i.day.v.map(x=>pct(x,i.v)):[];return{i,v,lim:Math.max(.5,...v.map(Math.abs)),open:hs?hs[0]:null,close:hs?hs[1]:null,t:line?i.day.t:[]}});
+  const lane=LANES.map(m=>{const i=MAIN[m],hs=hoursOf(m,D0),mine=!!hs&&i.session===D0&&i.v!=null,line=mine&&i.day.t.length>0,
+    // The day's price with no line from the free feed: one moment, at the time of the price.
+    one=mine&&!line&&i.asOf!=null&&i.d!=null,v=line?i.day.v.map(x=>pct(x,i.v)):one?[i.d]:[];
+    return{i,v,lim:Math.max(.5,...v.map(Math.abs)),open:hs?hs[0]:null,close:hs?hs[1]:null,t:line?i.day.t:one?[hoursOn(D0,i.asOf)]:[]}});
   const X=h=>g.a+(h-6)/18*(g.b-g.a);
   function draw(){
     const W=el.clientWidth;if(!W)return;const ph=W<700,top=ph?150:132,LH=ph?100:82,H=top+LH*5+42;g=ph?{a:20,b:W-20}:{a:236,b:W-206};Object.assign(g,{W,H,top,LH,ph});el.style.height=H+'px';
@@ -66,9 +71,9 @@ function dayPanel(){const D0=panelDay(),tnow=()=>hoursOn(D0,nowMs());
     $('#past rect',svg).setAttribute('width',x.toFixed(1));$('.nl',svg).setAttribute('transform',`translate(${x.toFixed(1)} 0)`);knob.style.left=clamp(x,g.ph?48:40,g.W-48)+'px';
     const s=clock(t);if(knob.textContent!==s){knob.textContent=s;big.textContent=s;const m=Math.round(t*60);knob.setAttribute('aria-valuenow',m);knob.setAttribute('aria-valuemax',Math.round(end()*60));knob.setAttribute('aria-valuetext',s)}
     $$('.dt',svg).forEach((q,k)=>{const{i,v,y,t:T,open:op,close:cl}=lane[k],n=T.findLastIndex(z=>z<=t+1e-6),live=t>=op&&t<cl,fin=t>=cl||t>=tnow()-.01&&n>=0,o=$('.v',lanes[k]);let h;
-      if(op==null){q.setAttribute('visibility','hidden');h='<small>closed all day</small>'}
+      if(op==null){q.setAttribute('visibility','hidden');h=`${i.p!=null?num(i.p)+'<br>':''}<small>closed ${D0===TODAY?'today':'all day'}</small>`}
       else if(n<0||t<op){q.setAttribute('visibility','hidden');h=t<op?`<small>opens ${clock(op)}</small>`:'<small>waiting for a price</small>'}
-      else{const p=fin?i.p:i.day.v[n],d=fin?i.d:v[n];q.setAttribute('visibility','visible');q.setAttribute('cx',X(T[n]));q.setAttribute('cy',y(v[n]));h=`${live?'<i class="on"></i>':''}${num(p)}<br><small>${chg(d)}${live?'':' at close'}</small>`}
+      else{const p=fin||!i.day.v.length?i.p:i.day.v[n],d=fin?i.d:v[n];q.setAttribute('visibility','visible');q.setAttribute('cx',X(T[n]));q.setAttribute('cy',y(v[n]));h=`${live?'<i class="on"></i>':''}${num(p)}<br><small>${chg(d)}${live?'':' at close'}</small>`}
       if(o.innerHTML!==h&&o.dataset.h!==h){o.dataset.h=h;o.innerHTML=h}});
   }
   const stop=()=>{cancelAnimationFrame(run);clearTimeout(fail);run=0;say(play,'Play the day')};

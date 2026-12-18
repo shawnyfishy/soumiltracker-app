@@ -2,7 +2,7 @@
 // It builds the pages, fills .wrangler/mockup, starts the app on port 8791, drives headless Chrome over
 // its debugging port, and stops everything it started.
 //   npm run test:browser              everything
-//   node test/browser/run.mjs d       only the desktop checks (w: only the widths)
+//   node test/browser/run.mjs d       only the desktop checks (w: only the widths, s: only the states)
 //   BASE=http://localhost:8791 ...    use a server that is already running
 import { execSync, spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -36,7 +36,7 @@ const size=(w,h)=>C('Emulation.setDeviceMetricsOverride',{width:w,height:h,devic
 const mouse=(type,x,y,b='left')=>C('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!mouse.d?'none':b,buttons:type==='mouseReleased'?0:mouse.d||type==='mousePressed'?1:0,clickCount:type==='mouseMoved'?0:1});
 const click=async(sel,k=0)=>{const r=await J(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${k}];if(!e)return null;const b0=e.getBoundingClientRect();if(b0.top<90||b0.bottom>innerHeight-90)e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,60));const b=e.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]`);if(!r){ok('find '+sel,false);return}await mouse('mouseMoved',...r);await mouse('mousePressed',...r);await mouse('mouseReleased',...r)};
 const drag=async(x0,y0,x1,y1,steps=12)=>{await mouse('mousePressed',x0,y0);mouse.d=1;for(let i=1;i<=steps;i++){await mouse('mouseMoved',x0+(x1-x0)*i/steps,y0+(y1-y0)*i/steps);await zz(12)}mouse.d=0;await mouse('mouseReleased',x1,y1)};
-const key=async(k,o={})=>{await C('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:{ArrowLeft:37,ArrowRight:39,ArrowUp:38,ArrowDown:40,Enter:13,Escape:27}[k]||0,...o});await C('Input.dispatchKeyEvent',{type:'keyUp',key:k,...o})};
+const key=async(k,o={})=>{await C('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:{ArrowLeft:37,ArrowRight:39,ArrowUp:38,ArrowDown:40,Enter:13,Escape:27,Tab:9}[k]||0,...o});await C('Input.dispatchKeyEvent',{type:'keyUp',key:k,...o})};
 
 async function desk(){
   await size(1440,900);await C('Page.navigate',{url:BASE+'/?clear'});await zz(900);await J('localStorage.clear()');await C('Page.navigate',{url:BASE+'/?t#/today'});await zz(900);
@@ -82,7 +82,93 @@ async function desk(){
   await J(`location.hash='#/today'`);await zz(800);const m=await J(`const l=document.querySelector('#tabs .lens'),T=[];document.querySelectorAll('#tabs a')[4].click();const s=performance.now();const x=()=>+l.style.transform.match(/-?[\\d.]+/)[0];const a=x();await new Promise(r=>{const f=()=>{T.push([Math.round(performance.now()-s),x()]);performance.now()-s<700?requestAnimationFrame(f):r()};f()});const z=x();return T.filter((_,i)=>i%6===0).map(([t,v])=>t+'ms '+((v-a)/(z-a)).toFixed(2))`);console.log('tab lens spring:',m?.join(', '));
 }
 async function widths(){for(const[w0,h]of[[320,640],[360,740],[390,844],[600,900],[768,1024],[901,800],[1024,768],[1180,820],[1280,720],[1440,900],[1920,1080]]){await size(w0,h);const out=[];for(const u of['today','markets/Qatar','markets/USA','shares','property/Dubai','property/India','property/Abu%20Dhabi','sources']){await C('Page.navigate',{url:`${BASE}/?w${w0}${u.length}#/${u}`});await zz(650);const r=await J(`document.querySelectorAll('.rise').forEach(e=>e.classList.add('seen'));const W=document.documentElement.clientWidth,o=document.documentElement.scrollWidth-W,b=[...document.querySelectorAll('main *')].filter(e=>{if(e.closest('svg,.reel,.sr,.sun')||!e.offsetParent)return false;const r=e.getBoundingClientRect();return r.width&&(r.right>W+1||r.left<-1)}).slice(0,3).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right));return[o,b.join(' ')]`);if(!r||r[0]>0||r[1])out.push(u+' '+r)}ok('width '+w0,!out.length,out.join(' ; '))}}
-try{if(only!=='w')await desk();if(only!=='d')await widths();
+// Every row of "when something is wrong, missing or old", and following shares. Our own API's answers are
+// changed inside the browser, so the database is never touched and no request leaves localhost.
+let rule=null;
+ws.addEventListener('message',m=>{const d=JSON.parse(m.data);if(d.method==='Fetch.requestPaused')paused(d.params)});
+async function paused(p){const r=p.request,u=new URL(r.url);let x=null;try{x=rule?await rule(u.pathname+u.search,r.method,r.postData):null}catch(e){errs.push('rule: '+e.message)}
+  if(x==='fail')return C('Fetch.failRequest',{requestId:p.requestId,errorReason:'InternetDisconnected'});
+  if(x)return C('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:x.status||200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}],body:Buffer.from(JSON.stringify(x.body??{})).toString('base64')});
+  return C('Fetch.continueRequest',{requestId:p.requestId})}
+async function states(){
+  const real=async p=>(await fetch(BASE+p)).json(),L0=await real('/api/live'),B0=await real('/api/base');
+  let extra=false,starList=null;const ARMX={symbol:'ARMX.AE',code:'ARMX',name:'Aramex',fullName:'Aramex PJSC',market:'Dubai',currency:'AED',kind:'share',position:99};
+  const base=()=>{const b=structuredClone(B0);if(extra){b.shares.push(ARMX);b.history['ARMX.AE']=b.history['EMAAR.AE'].map(([d,c])=>[d,+(c/6).toFixed(2)])}return b};
+  const live=f=>{const l=structuredClone(L0);if(starList)l.stars=starList;if(extra)l.quotes['ARMX.AE']={...l.quotes['EMAAR.AE'],symbol:'ARMX.AE',price:2.41};f?.(l);return l};
+  const set=f=>{rule=async(p,m,body)=>{
+    if(p.startsWith('/api/base'))return{body:base()};
+    if(p.startsWith('/api/live'))return{body:live(f)};
+    if(p==='/api/stars'&&m==='PUT'){starList=JSON.parse(body);return{body:{}}}
+    if(p.startsWith('/api/find'))return{body:/aramex/i.test(p)&&!extra?[{symbol:'ARMX.AE',code:'ARMX',name:'Aramex',market:'Dubai'}]:/zzfull/.test(p)?[{symbol:'MARK.QA',code:'MARK',name:'Masraf Al Rayan',market:'Qatar'}]:[]};
+    if(p==='/api/shares'&&m==='POST'){const s=JSON.parse(body).symbol;if(s==='MARK.QA')return{status:409,body:{error:'Qatar is full at 40 shares'}};extra=true;return{body:{symbol:s,name:'Aramex',market:'Dubai'}}}
+    if(p.startsWith('/api/shares/')&&m==='DELETE'){extra=false;starList=starList?.filter(s=>s!=='ARMX.AE')??null;return{body:{}}}
+    return null}};
+  const go=async(h,ms=1200)=>{await C('Page.navigate',{url:BASE+'/?s'+(++go.n)+h});await zz(ms)};go.n=0;
+  const text=s=>J(`return document.querySelector(${JSON.stringify(s)})?.textContent??null`);
+  const lane=m=>J(`return [...document.querySelectorAll('#day .lane')].find(l=>l.textContent.includes(${JSON.stringify(m)})).querySelector('.v').textContent`);
+  const row=w=>J(`return [...document.querySelectorAll('.srcs tbody tr')].find(r=>r.textContent.startsWith(${JSON.stringify(w)})).textContent`);
+  const tileOf=n=>J(`return [...document.querySelectorAll('#stars .tile')].find(t=>t.textContent.includes(${JSON.stringify(n)}))?.querySelector('.d').innerHTML??null`);
+  const q=(sym,x)=>l=>Object.assign(l.quotes[sym],x);
+  const HELD={state:'checking',reason:'The new price is 22.0% away from the last close, so it is being checked'};
+  const offline=async()=>{rule=async()=>'fail';await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(600)};
+  await C('Fetch.enable',{patterns:[{urlPattern:BASE+'/api/*'}]});
+  await C('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await size(1280,800);
+  try{
+    // Yahoo down
+    set(l=>{q('QNBK.QA',{state:'late',reason:'Yahoo Finance is not responding'})(l);Object.assign(l.sources.find(r=>r.what.startsWith('Qatar')),{state:'down',note:'Yahoo Finance is not responding'})});
+    await go('#/today',400);ok('reduced motion: the day is shown at the time at once',await text('.dayhead strong')==='19:18',await text('.dayhead strong'));await zz(800);
+    ok('Yahoo down: the tile dates its price',/from 1\d:\d\d/.test(await tileOf('QNB')),await tileOf('QNB'));
+    await click('#stars [data-open="QNBK.QA"]');await zz(300);ok('Yahoo down: the last good price, its time, and why',/18\.30/.test(await text('#sheet .price'))&&/^Yahoo Finance is not responding\. This price is from 1\d:\d\d\.$/.test(await text('#sheet .cond')),await text('#sheet .cond'));await key('Escape');
+    await go('#/sources');ok('Yahoo down: Sources says so',/Yahoo Finance is not responding/.test(await row('Qatar')),await row('Qatar'));
+    // held, and two sources apart
+    set(q('QNBK.QA',HELD));await go('#/today');ok('held: the tile says checking',/checking/.test(await tileOf('QNB')),await tileOf('QNB'));
+    await click('#stars [data-open="QNBK.QA"]');await zz(300);ok('held: the last confirmed price, marked',/18\.30/.test(await text('#sheet .price'))&&/so it is being checked\. This is the last confirmed price\.$/.test(await text('#sheet .cond')),await text('#sheet .cond'));await key('Escape');
+    set(q('^GSPC',{state:'checking',reason:'Two sources disagree'}));await go('#/markets/USA');ok('two sources disagree',await text('#mk-n')==='Two sources disagree. This is the last confirmed price.',await text('#mk-n'));
+    // a holiday, seen the next day
+    set(l=>{l.now=Date.parse('2026-12-18T09:00Z')});await go('#/today');const qa=await lane('Qatar');ok('holiday: closed today, with the previous close',/closed today/.test(qa)&&/10,436\.54/.test(qa),qa);
+    ok('a move from Thursday does not say today',/on Thursday/.test(await tileOf('QNB')),await tileOf('QNB'));
+    await go('#/markets/Qatar');ok('holiday: the market says closed today',/^Closed today\./.test(await text('#mkt .lede')),await text('#mkt .lede'));
+    // lines that start late or are missing
+    set();await go('#/today');const under=await text('.note.under');ok('day starts late: the note says from when',/No Abu Dhabi prices before 1\d:\d\d\./.test(under),under);
+    set(q('DFMGI.AE',{points:[]}));await go('#/today');const du=await lane('Dubai');ok('no line: Dubai still shows its price',/6,864\.24/.test(du),du);
+    ok('no line: the note says which line is missing',/Dubai’s line is missing from the free feed\./.test(await text('.note.under')),await text('.note.under'));
+    // a session missing before
+    set(q('FADGI.FGI',{since:'2026-12-15'}));await go('#/markets/Abu%20Dhabi');ok('a change across a gap says since when',/since Tuesday/.test(await text('#mk-d')),await text('#mk-d'));
+    // property late, Abu Dhabi shares
+    set(l=>Object.assign(l.sources.find(r=>r.what==='Dubai homes'),{state:'late',note:'Overdue'}));await go('#/sources');ok('property late: Overdue in Sources',/November 2026\. Overdue/.test(await row('Dubai homes')),await row('Dubai homes'));
+    ok('Abu Dhabi shares wait for the sign-up',/Waiting for the free exchange sign-up/.test(await row('Abu Dhabi shares')),await row('Abu Dhabi shares'));
+    await go('#/property/Dubai');ok('property late: the last figures keep their period',/November 2026/.test(await text('.lede')),await text('.lede'));
+    // no change saved yet, no stars
+    set(q('NVDA',{pct:null,last:null}));await go('#/today');const nv=await tileOf('NVIDIA');ok('no saved change: no arrow and no 0%',nv!==null&&!/%|class="ar/.test(nv),nv);
+    set(l=>{l.stars=[]});await go('#/today');ok('no stars',await text('#stars')==='Star a share to keep it here.',await text('#stars'));
+    // our own server out of reach
+    set();await go('#/today');await offline();ok('offline: the page stays and says so',/^You are offline\. Prices from \d\d:\d\d\.$/.test(await text('#off'))&&!!await text('h1'),await text('#off'));
+    set();await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(900);ok('back online: the notice goes',await J(`return document.querySelector('#off').hidden`));
+    // following, by keyboard alone, with the compare list as a new visitor has it
+    await J('localStorage.clear()');await go('#/today');await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'aramex'});await zz(1000);
+    ok('search offers what is not followed yet',/Not followed yet/.test(await text('#hits'))&&/Aramex/.test(await text('#hits'))&&/Follow/.test(await text('#hits')),await text('#hits'));
+    await key('Enter');await zz(1800);ok('following opens the new share',/^Aramex/.test(await text('#sheet h2')??''),await text('#sheet h2'));await key('Escape');await zz(300);
+    await go('#/shares');await click('#sm button',3);ok('following adds it to its market and to Shares',await J(`return document.querySelectorAll('#st tbody tr').length`)===17&&/Aramex/.test(await text('#st tbody')),await J(`return document.querySelectorAll('#st tbody tr').length`));
+    await go('#/markets/Dubai');ok('and to its market page',/Aramex/.test(await text('#mk-t')));
+    await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'aramex'});await zz(500);await key('Enter');await zz(600);
+    await click('#sheet .star');await click('#sheet [data-cmp]');await zz(300);
+    let found=false;for(let i=0;i<40&&!found;i++){await key('Tab');found=await J(`return document.activeElement?.textContent==='Stop following'`)}
+    ok('stop following is reachable by keyboard',found);await key('Enter',{text:'\r'});await zz(1800);
+    ok('stopping closes the panel',await J(`return document.querySelector('#sheet').inert`));
+    await go('#/today');const st=await text('#stars');await go('#/shares');const ch=await text('#chips');
+    ok('stopping removes it from stars and compare without an error',!/Aramex/.test(st)&&!/Aramex/.test(ch),st+' | '+ch);
+    await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'zzfull'});await zz(1000);await key('Enter');await zz(800);
+    ok('at 40 it says "Qatar is full at 40 shares"',/Qatar is full at 40 shares/.test(await text('#hits'))&&await J(`return document.querySelector('#find').open`),await text('#hits'));await key('Escape');
+    // every width
+    for(const[w0,h]of[[320,640],[390,844],[768,1024],[1280,800],[1920,1080]]){await size(w0,h);set(q('QNBK.QA',HELD));await go('#/today');
+      await click('#stars [data-open="QNBK.QA"]');await zz(400);const a=await J(`const n=document.querySelector('#sheet .cond');if(!n)return 'no note';const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth?'':'outside '+Math.round(r.left)+'..'+Math.round(r.right)`);ok(w0+'px: the held note fits',a==='',a);await key('Escape');await zz(300);
+      await offline();const o=await J(`const n=document.querySelector('#off');const r=n.getBoundingClientRect();return !n.hidden&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth?'':'outside'`);ok(w0+'px: the offline notice fits',o==='',o)}
+  }finally{rule=null;await C('Fetch.disable');await C('Emulation.setEmulatedMedia',{features:[]});
+    // Chrome reports the refused and failed requests made on purpose above.
+    for(let i=errs.length-1;i>=0;i--)if(/ERR_INTERNET_DISCONNECTED|status of 409|^409 \S+\/api\/shares$/.test(errs[i]))errs.splice(i,1)}
+}
+try{if(!only||only==='d')await desk();if(!only||only==='w')await widths();if(!only||only==='s')await states();
   ok('no request leaves localhost',!away.length,away.slice(0,3).join(' '));ok('no console errors',!errs.length,errs.slice(0,3).join(' | '));
 }finally{
   console.log(`${n-bad}/${n} passed`);ws.close();stop(chromeProc);for(const x of mine)stop(x);

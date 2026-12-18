@@ -74,7 +74,13 @@ export const stars = new Set<string>();
 export const CMP = ['#2a62d6', '#e4571b', '#b22a6b', '#1a9f6e'];
 export const cmp: [string, number][] = load('cmp', [['QNBK.QA', 0], ['EMAAR.AE', 1], ['RELIANCE.NS', 2]]);
 /** Set by main.ts: what to redraw after a change. */
-export const hooks = { starred: () => {}, compared: (_full: boolean) => {}, due: () => {} };
+export const hooks = {
+  starred: () => {}, compared: (_full: boolean) => {}, due: () => {},
+  /** Fetch the list and prices again, and redraw. */
+  refresh: async () => {},
+  /** A share stopped being followed: close anything showing it. */
+  left: (_id: string) => {},
+};
 let saving = 0;
 
 export async function toggleStar(id: string) {
@@ -85,6 +91,31 @@ export async function toggleStar(id: string) {
   try {
     await fetch('/api/stars', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify([...stars]) });
   } catch { /* the next refresh shows what the server kept */ } finally { saving--; }
+}
+/** Why the server said no, in its own words, or null when it worked. */
+async function ask(url: string, init: RequestInit): Promise<string | null> {
+  try {
+    const r = await fetch(url, init);
+    if (r.ok) return null;
+    return (await r.json().catch(() => null))?.error ?? 'That did not work. Try again in a minute.';
+  } catch {
+    return 'You are offline. Try again when you are back online.';
+  }
+}
+export async function followShare(symbol: string): Promise<string | null> {
+  const why = await ask('/api/shares', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol }) });
+  if (!why) await hooks.refresh();
+  return why;
+}
+export async function unfollowShare(id: string): Promise<string | null> {
+  const why = await ask('/api/shares/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (why) return why;
+  hooks.left(id);
+  stars.delete(id);
+  const i = cmp.findIndex(c => c[0] === id);
+  if (i >= 0) { cmp.splice(i, 1); save('cmp', cmp); }
+  await hooks.refresh();
+  return null;
 }
 export function toggleCmp(id: string) {
   const i = cmp.findIndex(c => c[0] === id);

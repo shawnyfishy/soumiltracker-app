@@ -210,3 +210,10 @@ button.bed{text-align:left;width:100%}.bed[aria-pressed=true]{box-shadow:inset 0
 .kv dd{white-space:nowrap}
 @media(max-width:600px){.bed{padding:15px 14px}.bed em{font-size:17.5px;white-space:nowrap}.chip{font-size:13.5px}.chip.go{height:auto;min-height:38px;padding:8px 14px;border-radius:20px;text-align:left}}
 @media(max-width:360px){.beds{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bed{padding:14px 10px}.bed em{font-size:14.5px}}
+/* Task 10: a price's condition, the offline notice, following */
+.cond{margin-top:8px;font-size:14.5px;line-height:1.45;opacity:.82;max-width:52ch}.cond[hidden]{display:none}
+.tg{font-size:12.5px;color:var(--ink3);white-space:nowrap}
+.stopf{margin-top:26px}
+#hits .err{color:var(--down)}
+.hit .fol{justify-self:end;padding:7px 14px;border-radius:999px;font-size:14px;box-shadow:inset 0 0 0 1px #19191926}
+.off{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;width:max-content;max-width:calc(100vw - 32px);padding:11px 18px;border-radius:999px;background:var(--ink);color:#fff;font-size:14.5px;line-height:1.35;text-align:center;box-shadow:0 10px 30px #19191933}.off[hidden]{display:none}

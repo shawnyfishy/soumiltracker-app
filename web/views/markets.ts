@@ -4,6 +4,7 @@ import { FLAG, flag, path, thin, dot, spark, teeth, STAR, PLUS, CROSS, seg, wire
 import { chart, dateTicks, hourTicks } from '../lib/chart.ts';
 import { spring, springs } from '../lib/spring.ts';
 import { V, TODAY, SAY, IX, MAIN, SH, DXB, IND, C0, C12, CITYY, ORDER, LANES, CITY, WEEK, key, now, nowMs, hh, shift, open, live, when, hoursOf, hoursNext, dayname, monthYear, quarter, half, nextHalf, back, since, share, home, load, save, stars, cmp, CMP, hooks } from '../state.ts';
+import { note, over } from '../note.ts';
 import { star, add, mover, tile, flip, heat, split, table, shareCols, ui, reveal, beat } from '../parts.ts';
 
 /* ================= MARKETS ================= */
@@ -13,8 +14,8 @@ export const Markets={
   mount(){reel($('#reel'),ORDER,ORDER.indexOf(mk),n=>{mk=n;mix2=0;history.replaceState(null,'','#/markets/'+encodeURIComponent(n));this.show()});mix2=0;this.show()},
   show(){
     const i=MAIN[mk],o=open(mk),L=SH.filter(s=>s.m===mk),[w,h,u]=when(mk),[op,cl]=hoursNext(mk),flat=Math.abs(i.d)<.05;
-    $('#mkt').innerHTML=`<h1 class="bi">${mk==='USA'?'The USA':mk} ${flat?(o?'is flat today':'closed flat'):o?`is ${i.d>0?'up':'down'} ${num(Math.abs(i.d))}%`:`closed ${num(Math.abs(i.d))}% ${i.d>0?'higher':'lower'}`}.</h1><p class="lede bi" style="--i:1">Trades ${clock(op)} to ${cl===24?'midnight':clock(cl)} in Doha, ${WEEK[mk]||'Monday to Friday'}. ${w==='closes'?'Closes':'Opens'} ${dayname(h)} at ${hh(h)===0?'midnight':clock(hh(h))}.</p>
-    <section class="stage t-${key(mk)}${mk==='Qatar'?' tee':''} bi" style="--i:2;margin-top:40px">${mk==='Qatar'?teeth:''}<div><div class="k" id="mk-k"></div><div class="big" id="mk-p"></div><p id="mk-d"></p>${plot('mk-plot',i.n+' chart.')}</div><dl class="glass kv" id="mk-kv"></dl></section>
+    $('#mkt').innerHTML=`<h1 class="bi">${mk==='USA'?'The USA':mk} ${i.d==null?'has no change to show yet':flat?(o?'is flat today':'closed flat'):o?`is ${i.d>0?'up':'down'} ${num(Math.abs(i.d))}%`:`closed ${num(Math.abs(i.d))}% ${i.d>0?'higher':'lower'}`}.</h1><p class="lede bi" style="--i:1">${hoursOf(mk,TODAY)?'':'Closed today. '}Trades ${clock(op)} to ${cl===24?'midnight':clock(cl)} in Doha, ${WEEK[mk]||'Monday to Friday'}. ${w==='closes'?'Closes':'Opens'} ${dayname(h)} at ${hh(h)===0?'midnight':clock(hh(h))}.</p>
+    <section class="stage t-${key(mk)}${mk==='Qatar'?' tee':''} bi" style="--i:2;margin-top:40px">${mk==='Qatar'?teeth:''}<div><div class="k" id="mk-k"></div><div class="big" id="mk-p"></div><p id="mk-d"></p><p class="cond" id="mk-n" hidden></p>${plot('mk-plot',i.n+' chart.')}</div><dl class="glass kv" id="mk-kv"></dl></section>
     <section class="block three"><div class="card rise"><h3>${w==='closes'?'Closes':'Opens'} in</h3>${flip(mk)}<p class="sub">${dayname(h)[0].toUpperCase()+dayname(h).slice(1)}, ${hh(h)===0?'midnight':clock(hh(h))} Doha time${u?`, unless ${u} moves it`:''}</p></div>
       <div class="card rise"><h3>${mk==='Qatar'?'Doha and its neighbours':'Doha and '+CITY[mk][0]}</h3><div class="clocks ${mk==="Qatar"?"c3":"c2"}">${(mk==='Qatar'?['Qatar','Dubai','India']:['Qatar',mk]).map(m=>face(...CITY[m],now())).join('')}</div></div>
       <div class="card rise"><h3>${L.length?`${L.length} shares followed`:'Shares'}</h3>${L.length?split(L)+[[...L].sort((a,b)=>b.d-a.d)[0],[...L].sort((a,b)=>a.d-b.d)[0]].map(mover).join(''):'<p class="sub">Abu Dhabi share prices need a free sign-up with the exchange. Until that is approved, this page follows the index only.</p>'}</div></section>
@@ -27,7 +28,7 @@ export const Markets={
     wire('mk-i',k=>{mix2=+k;this.fill()});wire('mk-r',r=>{mrange=r;this.draw()});this.fill();
   },
   fill(){
-    const i=IX.filter(x=>x.m===mk)[mix2],hi=i.h&&Math.max(...i.h.v),lo=i.h&&Math.min(...i.h.v),mv=n=>pct(i.p,i.h.v[since(i.h.d,i.h.v,n)]);say($('#mk-p'),num(i.p));$('#mk-d').innerHTML=`${chg(i.d)} ${open(mk)?'so far today':'at the close'}, ${num(Math.abs(i.p-i.v))} points`;
+    const i=IX.filter(x=>x.m===mk)[mix2],hi=i.h&&Math.max(...i.h.v),lo=i.h&&Math.min(...i.h.v),mv=n=>pct(i.p,i.h.v[since(i.h.d,i.h.v,n)]);say($('#mk-p'),num(i.p));$('#mk-d').innerHTML=i.d==null?'No change yet':`${chg(i.d)} ${i.since?over(i,TODAY):open(mk)?'so far today':i.session===TODAY?'at the close':'at the close '+over(i,TODAY)}, ${num(Math.abs(i.p-i.v))} points`;{const n=note(i,TODAY),e=$('#mk-n');e.hidden=!n;e.textContent=n||''}
     $('#mk-kv').innerHTML=[[mk==='Abu Dhabi'?'First price we have':'Open',num(i.day.o)],['High',num(i.day.h)],['Low',num(i.day.l)],['Previous close',num(i.v)],...(i.h?[['1 month',chg(mv(1),1)],['1 year',chg(mv(12),1)],['Highest close, 1 year',num(hi)],['Lowest close, 1 year',num(lo)]]:[['History','Starts on launch day']])].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');this.draw();
   },
   draw(){
