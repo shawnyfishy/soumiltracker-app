@@ -6,6 +6,8 @@ import { DATA_DUBAI, importDubai } from './property/dubai.ts';
 import { agrees, cleanBars } from './rules.ts';
 import { closesBefore, dispute, log, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
 import type { Instrument, Market } from './types.ts';
+import type { RawBar } from './feeds/yahoo.ts';
+import type { Close } from './rules.ts';
 
 // Riyals for one dollar and dirhams for one dollar. Both are fixed by their central banks, so no feed is asked.
 const QAR_PER_USD = 3.64, AED_PER_USD = 3.6725;
@@ -19,10 +21,15 @@ export async function closeJob(d: Deps, markets: Market[]): Promise<void> {
   }
 }
 
-/** Saves one year of closes for one share and returns how many. Today counts only once the market has closed. */
+/** The closes in a year of bars that are final at `now`: copied days left out, and today only once the market has closed. */
+export function finalCloses(i: Instrument, bars: RawBar[], now: number): Close[] {
+  const today = localDate(i.market, now), session = sessionOn(i.market, today);
+  return cleanBars(bars).filter(b => b.date < today || (b.date === today && session !== null && now >= session.close));
+}
+
+/** Saves one year of closes for one share and returns how many. */
 export async function loadHistory(d: Deps, i: Instrument, chart?: Chart): Promise<number> {
-  const { bars } = chart ?? await fetchChart(i.symbol, '1y', d.fetch), today = localDate(i.market, d.now()), session = sessionOn(i.market, today);
-  const done = cleanBars(bars).filter(b => b.date < today || (b.date === today && session !== null && d.now() >= session.close));
+  const done = finalCloses(i, (chart ?? await fetchChart(i.symbol, '1y', d.fetch)).bars, d.now());
   await saveCloses(d.db, done.map(b => ({ ...b, symbol: i.symbol, source: YAHOO })));
   await rebuild(d.db, i.market);
   return done.length;

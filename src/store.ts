@@ -192,7 +192,10 @@ export async function closedThrough(db: D1Database): Promise<Partial<Record<Mark
 
 /** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the Worker never reads the rows. */
 export async function rebuild(db: D1Database, m: Market): Promise<void> {
-  const history = db.prepare(`
+  await db.batch([db.prepare(HISTORY_SQL).bind(m), db.prepare(USUAL_SQL).bind(m)]);
+}
+/** Kept as text so scripts/first-load.mjs runs the same statements, with ?1 as the market. */
+export const HISTORY_SQL = `
     INSERT OR REPLACE INTO blobs (key, body)
     WITH rows AS (
       SELECT c.symbol, c.date, c.close FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
@@ -200,18 +203,16 @@ export async function rebuild(db: D1Database, m: Market): Promise<void> {
     SELECT 'history:' || ?1, json_group_object(symbol, json(line)) FROM (
       SELECT symbol, json_group_array(json_array(date, close) ORDER BY date) AS line FROM rows
       WHERE date >= (SELECT date(max(date), '-13 months') FROM rows) GROUP BY symbol
-    )`).bind(m);
-  // A usual day is the average of the 63 sessions before the newest, about three months, as the approved screens had it.
-  const usual = db.prepare(`
+    )`;
+// A usual day is the average of the 63 sessions before the newest, about three months, as the approved screens had it.
+export const USUAL_SQL = `
     INSERT OR REPLACE INTO blobs (key, body)
     SELECT 'usual:' || ?1, json_group_object(symbol, volume) FROM (
       SELECT symbol, CAST(round(avg(volume)) AS INTEGER) AS volume FROM (
         SELECT c.symbol, c.volume, row_number() OVER (PARTITION BY c.symbol ORDER BY c.date DESC) AS k
         FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
       ) WHERE k BETWEEN 2 AND 64 AND volume > 0 GROUP BY symbol
-    )`).bind(m);
-  await db.batch([history, usual]);
-}
+    )`;
 
 export async function putBlob(db: D1Database, key: string, body: string): Promise<void> {
   await db.prepare('INSERT OR REPLACE INTO blobs (key, body) VALUES (?1, ?2)').bind(key, body).run();
