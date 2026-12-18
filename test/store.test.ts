@@ -183,6 +183,13 @@ describe('price history for the screens', () => {
     await rebuild(db, 'Qatar');
     expect(await blob(db, 'usual:Qatar')).toBe('{"QNBK.QA":151}');
   });
+  test('the usual day is the 63 sessions before the newest, leaving out days with no volume', async () => {
+    await follow(db, share('QNBK.QA'));
+    const days = Array.from({ length: 70 }, (_, k) => new Date(Date.UTC(2026, 9, 1) + k * 86_400_000).toISOString().slice(0, 10));
+    await saveCloses(db, days.map((d, k) => close('QNBK.QA', d, 1, k === 69 ? 1_000_000 : k === 60 ? 0 : k < 6 ? 999_999 : 100)));
+    await rebuild(db, 'Qatar');
+    expect(await blob(db, 'usual:Qatar')).toBe('{"QNBK.QA":100}');
+  });
   test('a market with nothing saved gives an empty list, not an error', async () => {
     await rebuild(db, 'Qatar');
     expect(await blob(db, 'history:Qatar')).toBe('{}');

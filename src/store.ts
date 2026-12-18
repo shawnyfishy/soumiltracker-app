@@ -201,12 +201,14 @@ export async function rebuild(db: D1Database, m: Market): Promise<void> {
       SELECT symbol, json_group_array(json_array(date, close) ORDER BY date) AS line FROM rows
       WHERE date >= (SELECT date(max(date), '-13 months') FROM rows) GROUP BY symbol
     )`).bind(m);
+  // A usual day is the average of the 63 sessions before the newest, about three months, as the approved screens had it.
   const usual = db.prepare(`
     INSERT OR REPLACE INTO blobs (key, body)
     SELECT 'usual:' || ?1, json_group_object(symbol, volume) FROM (
-      SELECT c.symbol, CAST(round(avg(c.volume)) AS INTEGER) AS volume FROM closes c JOIN shares s ON s.symbol = c.symbol
-      WHERE s.market = ?1 AND c.volume > 0 AND c.date >= (SELECT date(max(date), '-13 months') FROM closes WHERE symbol = c.symbol)
-      GROUP BY c.symbol
+      SELECT symbol, CAST(round(avg(volume)) AS INTEGER) AS volume FROM (
+        SELECT c.symbol, c.volume, row_number() OVER (PARTITION BY c.symbol ORDER BY c.date DESC) AS k
+        FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
+      ) WHERE k BETWEEN 2 AND 64 AND volume > 0 GROUP BY symbol
     )`).bind(m);
   await db.batch([history, usual]);
 }

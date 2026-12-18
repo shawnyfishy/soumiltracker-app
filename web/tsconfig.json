@@ -1,0 +1,14 @@
+{
+  // The screens were moved from the approved mockup, which was plain JavaScript. They are checked
+  // for missing names and wrong imports, not for types. view.ts and sentence.ts are checked strictly
+  // by the root tsconfig.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "strict": false,
+    "noImplicitAny": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "types": ["../worker-configuration.d.ts"]
+  },
+  "include": [".", "../src/types.ts"]
+}

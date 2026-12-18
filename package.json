@@ -6,11 +6,14 @@
     "node": ">=22.19"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "dev": "wrangler dev --port 4321",
+    "seed": "node scripts/seed.mjs",
     "test": "vitest run",
+    "test:browser": "node test/browser/run.mjs",
     "import:india": "node scripts/import-property.mjs india",
     "import:abudhabi": "node scripts/import-property.mjs abuDhabi",
-    "check": "wrangler types --include-env=false && tsc --noEmit"
+    "check": "wrangler types --include-env=false && tsc --noEmit && node scripts/check-web.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.12.1",
