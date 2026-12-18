@@ -97,8 +97,8 @@ describe('what the page gets', () => {
   test('each price comes with our own daily change, not Yahoo’s', async () => {
     const q = (await live()).quotes['QNBK.QA'];
     expect(q).toMatchObject({ price: 18.3, pct: expect.closeTo(-2.034, 3), since: null, last: { date: '2026-12-16', close: 18.68 }, state: 'ok' });
-    expect(q.points.length).toBeGreaterThan(30);
-    expect(q.points[0]).toEqual([expect.any(Number), expect.any(Number)]);
+    // Yahoo's line that day was Wednesday's, so Thursday shows none.
+    expect(q.points).toEqual([]);
   });
   test('a share with no earlier close has no change at all', async () => {
     expect((await live()).quotes['IQCD.QA']).toMatchObject({ pct: null, since: null, last: null });

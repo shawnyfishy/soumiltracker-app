@@ -41,12 +41,15 @@ function read(body: any, zone?: string): Reading | null {
   const m = body?.meta;
   if (!m || !isNumber(m.regularMarketPrice) || !isNumber(m.regularMarketTime) || typeof m.symbol !== 'string') return null;
   const quote = body.indicators?.quote?.[0] ?? {}, times: number[] = body.timestamp ?? [];
+  const where = zone ?? m.exchangeTimezoneName, date = dateIn(where, m.regularMarketTime * 1000);
+  // Only moments from the price's own day. Yahoo can date a Dubai price Friday and send Thursday's line.
+  const today = times.map((_, i) => i).filter(i => dateIn(where, times[i] * 1000) === date);
   const points: [number, number][] = [];
-  times.forEach((t, i) => { if (isNumber(quote.close?.[i])) points.push([t * 1000, tidy(quote.close[i])]); });
-  const open = quote.open?.find(isNumber);
+  for (const i of today) if (isNumber(quote.close?.[i])) points.push([times[i] * 1000, tidy(quote.close[i])]);
+  const open = today.map(i => quote.open?.[i]).find(isNumber);
   return {
     symbol: m.symbol, currency: m.currency, price: tidy(m.regularMarketPrice), asOf: m.regularMarketTime * 1000,
-    date: dateIn(zone ?? m.exchangeTimezoneName, m.regularMarketTime * 1000),
+    date,
     volume: orNull(m.regularMarketVolume), high: orNull(m.regularMarketDayHigh), low: orNull(m.regularMarketDayLow),
     first: open === undefined ? points[0]?.[1] ?? null : tidy(open), points,
   };

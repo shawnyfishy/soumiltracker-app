@@ -15,7 +15,7 @@ describe('today’s prices for many shares', () => {
     });
   });
   test('the line through the day is in time order, with the empty moments left out', async () => {
-    const { points, first } = parseSpark(await json('spark-qatar-1d-5m.json'), 'Asia/Qatar').get('QNBK.QA')!;
+    const { points, first } = parseSpark(await json('spark-india-1d-5m.json'), 'Asia/Kolkata').get('RELIANCE.NS')!;
     expect(points.length).toBeGreaterThan(30);
     expect(points.every(([t, v], i) => Number.isFinite(v) && (!i || t > points[i - 1][0]))).toBe(true);
     expect(first).toBe(points[0][1]);
@@ -44,6 +44,20 @@ describe('today’s prices for many shares', () => {
     delete r.response[0].timestamp;
     r.response[0].indicators.quote = [{}];
     expect(parseSpark(body, 'Asia/Qatar').get(r.symbol)).toMatchObject({ points: [], first: null });
+  });
+  test('on 17 December Yahoo sent Wednesday’s Qatar line with Thursday’s price, so Thursday has no line', async () => {
+    // QNB's line ends at 18.68, Wednesday's close. Thursday closed at 18.30.
+    expect(parseSpark(await json('spark-qatar-1d-5m.json'), 'Asia/Qatar').get('QNBK.QA')).toMatchObject({ price: 18.3, points: [], first: null });
+    const { reading } = parseChart(await json('chart-qe-1d-5m.json'));
+    expect(reading.points).toEqual([[Date.parse('2026-12-17T10:15Z'), 10436.54]]);
+  });
+  test('of a line left over from the day before, only today’s moments are kept', async () => {
+    // Dubai on 18 December: Thursday's line, then one Friday moment at the close.
+    const body = await json('spark-qatar-1d-5m.json');
+    const r = body.spark.result[0].response[0], thursday = r.timestamp.at(-1) + 86400;
+    r.timestamp.push(thursday);
+    r.indicators.quote[0].close.push(18.4);
+    expect(parseSpark(body, 'Asia/Qatar').get(r.meta.symbol)).toMatchObject({ points: [[thursday * 1000, 18.4]], first: 18.4 });
   });
   test.each([[{ spark: { result: [], error: null } }], [{ spark: { result: null, error: { code: 'x' } } }], [{}], [null]])(
     'an empty answer counts as Yahoo being down: %j', body => {
