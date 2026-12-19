@@ -1,5 +1,5 @@
 import { api } from './api.ts';
-import { isLocal, requireUser } from './auth.ts';
+import { isLocal, sameOrigin, signedIn } from './auth.ts';
 import { JOBS } from './jobs.ts';
 import { proof } from './proof.ts';
 import { log } from './store.ts';
@@ -13,7 +13,7 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' };
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    if (!(await requireUser(req, env))) return new Response('This page is private.', { status: 403, headers: PRIVATE });
+    if (!sameOrigin(req) || !(await signedIn(req, env, Date.now()))) return new Response('This page is private.', { status: 403, headers: PRIVATE });
     const { pathname } = new URL(req.url);
     try {
       if (pathname.startsWith('/api/')) return await api(req, deps(env, isLocal(req, env) ? env.FREEZE : undefined));

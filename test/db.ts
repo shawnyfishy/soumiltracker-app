@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ensureTables, fromClient, type Db, type Stmt } from '../src/db.ts';
 
-const TABLES = ['shares', 'closes', 'quotes', 'rates', 'stars', 'checks', 'blobs', 'claims'];
+const TABLES = ['shares', 'closes', 'quotes', 'rates', 'stars', 'checks', 'blobs', 'claims', 'wrong_tries'];
 let shared: Db | undefined;
 
 /** An empty database with the real tables: a SQLite file of this test file's own, emptied before each test. */

@@ -83,4 +83,13 @@ CREATE TABLE claims (
 ) WITHOUT ROWID;
 `,
   },
+  {
+    name: '0002_wrong_tries',
+    sql: `
+-- Each wrong password, so 20 in an hour can lock the password for the rest of that hour.
+CREATE TABLE wrong_tries (
+  at INTEGER NOT NULL
+);
+`,
+  },
 ];

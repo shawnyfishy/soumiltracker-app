@@ -1,68 +1,117 @@
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose';
-import { beforeAll, describe, expect, test } from 'vitest';
-import { requireUser } from '../src/auth.ts';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { isLocal, login, signedIn } from '../src/auth.ts';
+import type { Db } from '../src/db.ts';
+import { emptyDb } from './db.ts';
 
-const TEAM = 'https://example.cloudflareaccess.com', AUD = 'the-app', URL_ = 'https://soumil.example.workers.dev/api/live';
-let keys: JWTVerifyGetKey, sign: (edit?: { email?: string | null; aud?: string; iss?: string; exp?: string; alg?: string }) => Promise<string>, other: typeof sign;
+const APP = 'https://soumil.example.app', NOW = Date.parse('2026-12-19T10:00Z'), HOUR = 3_600_000, DAY = 24 * HOUR;
+const PASSWORD = 'correct horse battery', SECRET = 'k'.repeat(40);
+let db: Db;
+const env = (edit: Partial<Env> = {}): Env => ({ DB: db, PASSWORD, SECRET, ...edit });
+beforeEach(async () => { db = await emptyDb(); });
 
-beforeAll(async () => {
-  const make = async (kid: string) => {
-    const pair = await generateKeyPair('RS256', { extractable: true });
-    const jwk = { ...(await exportJWK(pair.publicKey)), kid, alg: 'RS256' };
-    return {
-      jwk,
-      sign: async (e: any = {}) => new SignJWT(e.email === null ? {} : { email: e.email ?? 'soumil@example.com' })
-        .setProtectedHeader({ alg: 'RS256', kid }).setIssuer(e.iss ?? TEAM).setAudience(e.aud ?? AUD).setIssuedAt().setExpirationTime(e.exp ?? '1h').sign(pair.privateKey),
-    };
-  };
-  const mine = await make('k1');
-  keys = createLocalJWKSet({ keys: [mine.jwk] });
-  sign = mine.sign;
-  other = (await make('k1')).sign;
+const post = (password: unknown, origin: string | null = APP) => new Request(APP + '/api/login', {
+  method: 'POST', body: JSON.stringify({ password }),
+  headers: { 'content-type': 'application/json', ...(origin ? { Origin: origin } : {}) },
+});
+const withCookie = (cookie: string | null, url = APP + '/api/live') => new Request(url, cookie ? { headers: { Cookie: cookie } } : {});
+const cookieOf = (res: Response) => res.headers.get('Set-Cookie')?.split(';')[0] ?? null;
+const signIn = async (e = env(), now = NOW) => cookieOf(await login(post(PASSWORD), e, db, now));
+const errorOf = async (res: Response) => [res.status, ((await res.json()) as any).error];
+
+describe('signing in', () => {
+  test('the right password gives a cookie that lets later requests in', async () => {
+    const res = await login(post(PASSWORD), env(), db, NOW);
+    expect(res.status).toBe(204);
+    expect(await signedIn(withCookie(cookieOf(res)), env(), NOW + DAY)).toBe(true);
+  });
+  test('the cookie is kept 180 days, cannot be read by scripts and goes only to this app over HTTPS', async () => {
+    const parts = (await login(post(PASSWORD), env(), db, NOW)).headers.get('Set-Cookie')!.split('; ');
+    expect(parts.slice(1).sort()).toEqual(['HttpOnly', 'Max-Age=15552000', 'Path=/', 'SameSite=Strict', 'Secure']);
+  });
+  test('a wrong password is refused and gives no cookie', async () => {
+    const res = await login(post('correct horse batterz'), env(), db, NOW);
+    expect(res.headers.get('Set-Cookie')).toBeNull();
+    expect(await errorOf(res)).toEqual([401, 'That password is not right.']);
+  });
+  test.each([undefined, null, 5, '', { password: PASSWORD }])('a password of %j is refused', async given => {
+    expect((await login(post(given), env(), db, NOW)).status).toBe(401);
+  });
+  test('a body that is not JSON is refused, not a fault', async () => {
+    const req = new Request(APP + '/api/login', { method: 'POST', body: 'password=x', headers: { Origin: APP } });
+    expect((await login(req, env(), db, NOW)).status).toBe(401);
+  });
+  test('a login posted from another address is refused', async () => {
+    expect((await login(post(PASSWORD, 'https://evil.example'), env(), db, NOW)).status).toBe(403);
+    expect((await login(post(PASSWORD, null), env(), db, NOW)).status).toBe(403);
+  });
+  test('only a POST signs in', async () => {
+    expect((await login(new Request(APP + '/api/login'), env(), db, NOW)).status).toBe(405);
+  });
 });
 
-const env = (edit: Partial<Env> = {}) => ({ TEAM, AUD, ALLOWED: 'soumil@example.com, shawn@example.com', ...edit }) as Env;
-const ask = (token?: string, init: RequestInit & { url?: string } = {}) =>
-  new Request(init.url ?? URL_, { ...init, headers: { ...(token ? { 'Cf-Access-Jwt-Assertion': token } : {}), ...(init.headers as object) } });
+describe('wrong tries', () => {
+  test('after 20 wrong tries in an hour even the right password waits for the hour to pass', async () => {
+    for (let i = 0; i < 20; i++) expect((await login(post('nope ' + i), env(), db, NOW + i * 60_000)).status).toBe(401);
+    expect(await errorOf(await login(post(PASSWORD), env(), db, NOW + 30 * 60_000))).toEqual([429, 'Too many tries. Try again in an hour.']);
+    expect((await login(post(PASSWORD), env(), db, NOW + 19 * 60_000 + HOUR + 1)).status).toBe(204);
+  });
+  test('19 wrong tries still let the right one in', async () => {
+    for (let i = 0; i < 19; i++) await login(post('nope'), env(), db, NOW);
+    expect((await login(post(PASSWORD), env(), db, NOW)).status).toBe(204);
+  });
+  test('old wrong tries are forgotten', async () => {
+    for (let i = 0; i < 20; i++) await login(post('nope'), env(), db, NOW - 2 * HOUR);
+    expect((await login(post(PASSWORD), env(), db, NOW)).status).toBe(204);
+  });
+  test('a device already signed in stays in while the password is locked', async () => {
+    const cookie = await signIn();
+    for (let i = 0; i < 25; i++) await login(post('nope'), env(), db, NOW);
+    expect(await signedIn(withCookie(cookie), env(), NOW)).toBe(true);
+  });
+});
 
 describe('who gets in', () => {
-  test('a signed login for an allowed email', async () => {
-    expect(await requireUser(ask(await sign()), env(), keys)).toBe('soumil@example.com');
-    expect(await requireUser(ask(await sign({ email: 'SHAWN@Example.com' })), env(), keys)).toBe('shawn@example.com');
+  test('no cookie, no entry', async () => {
+    expect(await signedIn(withCookie(null), env(), NOW)).toBe(false);
   });
-  test('no token is refused', async () => expect(await requireUser(ask(), env(), keys)).toBeNull());
-  test('a token that is not a token is refused', async () => expect(await requireUser(ask('abc'), env(), keys)).toBeNull());
-  test('the wrong audience is refused', async () => expect(await requireUser(ask(await sign({ aud: 'another-app' })), env(), keys)).toBeNull());
-  test('the wrong issuer is refused', async () => expect(await requireUser(ask(await sign({ iss: 'https://evil.cloudflareaccess.com' })), env(), keys)).toBeNull());
-  test('an expired login is refused', async () => expect(await requireUser(ask(await sign({ exp: '-1m' })), env(), keys)).toBeNull());
-  test('a login signed by someone else is refused', async () => expect(await requireUser(ask(await other()), env(), keys)).toBeNull());
-  test('an email outside the list is refused', async () => expect(await requireUser(ask(await sign({ email: 'x@example.com' })), env(), keys)).toBeNull());
-  test('part of an allowed email is refused', async () => expect(await requireUser(ask(await sign({ email: 'soumil' })), env(), keys)).toBeNull());
-  test('a login without an email is refused', async () => expect(await requireUser(ask(await sign({ email: null })), env(), keys)).toBeNull());
-  test.each(['TEAM', 'AUD', 'ALLOWED'] as const)('without the %s setting nobody gets in', async k => {
-    expect(await requireUser(ask(await sign()), env({ [k]: undefined }), keys)).toBeNull();
-    expect(await requireUser(ask(await sign()), env({ [k]: '' }), keys)).toBeNull();
+  test('a cookie that has run out is refused', async () => {
+    const cookie = await signIn();
+    expect(await signedIn(withCookie(cookie), env(), NOW + 179 * DAY)).toBe(true);
+    expect(await signedIn(withCookie(cookie), env(), NOW + 180 * DAY)).toBe(false);
+  });
+  test('a cookie changed by hand is refused', async () => {
+    const [until, mac] = (await signIn())!.slice(2).split('.');
+    for (const forged of [`s=${Number(until) + DAY}.${mac}`, `s=${until}.${mac.slice(0, -2)}AA`, `s=${until}`, `s=${until}.`, 's=x.y', 's=']) {
+      expect(await signedIn(withCookie(forged), env(), NOW), forged).toBe(false);
+    }
+  });
+  test('changing SECRET signs every device out', async () => {
+    const cookie = await signIn();
+    expect(await signedIn(withCookie(cookie), env({ SECRET: 'z'.repeat(40) }), NOW)).toBe(false);
+  });
+  test('the cookie is found among others', async () => {
+    const cookie = await signIn();
+    expect(await signedIn(withCookie(`a=1; ${cookie}; b=2`), env(), NOW)).toBe(true);
+  });
+  test.each([
+    ['no password', { PASSWORD: undefined }], ['a short password', { PASSWORD: 'elevenchars' }],
+    ['no secret', { SECRET: undefined }], ['a short secret', { SECRET: 'k'.repeat(31) }],
+  ])('with %s nothing gets in, and the login says the app is not set up', async (_, edit) => {
+    const cookie = await signIn();
+    expect(await signedIn(withCookie(cookie), env(edit as Partial<Env>), NOW)).toBe(false);
+    expect(await errorOf(await login(post(PASSWORD), env(edit as Partial<Env>), db, NOW))).toEqual([503, 'The app is not set up yet.']);
   });
 });
 
-describe('on this PC', () => {
-  test.each(['http://localhost:4321/', 'http://127.0.0.1:4321/'])('LOCAL=1 skips the login on %s', async url => {
-    expect(await requireUser(ask(undefined, { url }), env({ LOCAL: '1' }), keys)).toBe('local');
+describe('this PC', () => {
+  test.each(['http://localhost:4321/api/live', 'http://127.0.0.1:4321/api/live'])('LOCAL=1 lets %s in without a password', async url => {
+    expect(await signedIn(withCookie(null, url), env({ LOCAL: '1' }), NOW)).toBe(true);
+    expect(isLocal(new Request(url), env({ LOCAL: '1' }))).toBe(true);
   });
-  test.each([URL_, 'https://localhost.evil.com/', 'https://soumil.example.workers.dev/?x=localhost'])('LOCAL=1 does nothing on %s', async url => {
-    expect(await requireUser(ask(undefined, { url }), env({ LOCAL: '1' }), keys)).toBeNull();
+  test.each([APP + '/api/live', 'https://localhost.evil.com/', 'https://soumil.example.app/?x=localhost'])('LOCAL=1 does nothing on %s', async url => {
+    expect(await signedIn(withCookie(null, url), env({ LOCAL: '1' }), NOW)).toBe(false);
   });
-  test('localhost without LOCAL still needs the login', async () => {
-    expect(await requireUser(ask(undefined, { url: 'http://localhost:4321/' }), env(), keys)).toBeNull();
+  test('without LOCAL, localhost needs the password too', async () => {
+    expect(await signedIn(withCookie(null, 'http://localhost:4321/api/live'), env(), NOW)).toBe(false);
   });
-});
-
-describe('changes sent from another site', () => {
-  const post = async (headers: HeadersInit) => requireUser(ask(await sign(), { method: 'POST', headers }), env(), keys);
-  test('are refused', async () => {
-    expect(await post({ Origin: 'https://evil.example' })).toBeNull();
-    expect(await post({ Origin: 'null' })).toBeNull();
-    expect(await post({})).toBeNull();
-  });
-  test('are fine from our own page', async () => expect(await post({ Origin: 'https://soumil.example.workers.dev' })).toBe('soumil@example.com'));
 });
