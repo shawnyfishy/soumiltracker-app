@@ -12,14 +12,14 @@ describe('the words beside a price', () => {
     expect(note(q({}), TODAY)).toBeNull();
     expect(tag(q({}), TODAY)).toBeNull();
   });
-  test('Yahoo down: the last good price, its date, and why', () => {
+  test('prices that could not be updated: the last good price and its date, with no source named', () => {
     const x = q({ state: 'late', reason: 'Yahoo Finance is not responding' });
-    expect(note(x, TODAY)).toBe('Yahoo Finance is not responding. This price is from Thursday 17 December, 13:15.');
+    expect(note(x, TODAY)).toBe('Prices could not be updated. This price is from Thursday 17 December, 13:15.');
     expect(tag(x, TODAY)).toBe('from Thursday');
   });
   test('a price from earlier today gives the time only', () => {
     const x = q({ state: 'late', reason: 'Yahoo Finance is not responding', session: TODAY, asOf: Date.parse('2026-12-18T09:40Z') });
-    expect(note(x, TODAY)).toBe('Yahoo Finance is not responding. This price is from 12:40.');
+    expect(note(x, TODAY)).toBe('Prices could not be updated. This price is from 12:40.');
     expect(tag(x, TODAY)).toBe('from 12:40');
   });
   test('a held price is the last confirmed one, marked checking', () => {
@@ -27,14 +27,22 @@ describe('the words beside a price', () => {
     expect(note(x, TODAY)).toBe('The new price is 22.0% away from the last close, so it is being checked. This is the last confirmed price.');
     expect(tag(x, TODAY)).toBe('checking');
   });
-  test('two sources disagree', () => {
+  test('two figures that disagree: being confirmed, with no sources mentioned', () => {
     const x = q({ state: 'checking', reason: 'Two sources disagree' });
-    expect(note(x, TODAY)).toBe('Two sources disagree. This is the last confirmed price.');
-    expect(tag(x, TODAY)).toBe('sources disagree');
+    expect(note(x, TODAY)).toBe('The latest figure is being confirmed. This is the last confirmed price.');
+    expect(tag(x, TODAY)).toBe('checking');
   });
-  test('Yahoo sent nothing for this share', () => {
+  test('a revised close is being confirmed, with no source named', () => {
+    expect(note(q({ state: 'checking', reason: 'Yahoo changed its last close' }), TODAY)).toBe('The last close was revised and is being confirmed. This is the last confirmed price.');
+  });
+  test('a reason the page does not know is never printed', () => {
+    expect(note(q({ state: 'late', reason: 'Yahoo Finance is not responding (429)' }), TODAY)).toBe('Prices could not be updated. This price is from Thursday 17 December, 13:15.');
+    expect(note(q({ state: 'checking', reason: 'Some new check in the Worker' }), TODAY)).toBe('The latest price is being confirmed. This is the last confirmed price.');
+    expect(note(q({ state: 'ok', reason: 'Some new note from the Worker' }), TODAY)).toBeNull();
+  });
+  test('no price came back for this share', () => {
     expect(note(q({ state: 'late', reason: 'Yahoo Finance sent no price' }), TODAY))
-      .toBe('Yahoo Finance sent no new price. This one is from Thursday 17 December, 13:15.');
+      .toBe('Prices could not be updated. This price is from Thursday 17 December, 13:15.');
   });
   test('no trades yet in this session', () => {
     expect(note(q({ state: 'late', reason: 'It has not traded yet in this session' }), TODAY))
@@ -46,7 +54,7 @@ describe('the words beside a price', () => {
   });
   test('a price that failed the checks is never shown, and the last good one says so', () => {
     expect(note(q({ state: 'wrong', reason: 'Asked for QNBK.QA and got QNB.QA' }), TODAY))
-      .toBe('The newest price failed our checks. This one is from Thursday 17 December, 13:15.');
+      .toBe('A newer price could not be confirmed. This one is from Thursday 17 December, 13:15.');
   });
   test('a share with no price yet shows its last close', () => {
     expect(note(q({ state: 'late', reason: 'No new price yet', asOf: null }), TODAY)).toBe('No new price yet. This is the close of Thursday 17 December.');

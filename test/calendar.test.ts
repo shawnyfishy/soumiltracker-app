@@ -51,7 +51,9 @@ describe('previousSession and nextChange', () => {
   });
   test('skips a holiday', () => expect(previousSession('USA', '2026-12-28').date).toBe('2026-12-24'));
   test('names the next opening and what could move it', () => {
-    expect(nextChange('Qatar', z('2026-12-17T16:18Z'))).toEqual({ kind: 'opens', at: z('2026-12-20T06:30Z'), unless: 'National Day' });
+    // National Day fell on Friday 18 December 2026 and Thursday 17 traded, so Sunday 20 is an ordinary day.
+    expect(nextChange('Qatar', z('2026-12-17T16:18Z'))).toEqual({ kind: 'opens', at: z('2026-12-20T06:30Z'), unless: null });
+    expect(nextChange('Qatar', z('2027-02-08T16:00Z'))).toEqual({ kind: 'opens', at: z('2027-02-09T06:30Z'), unless: 'National Sport Day' });
   });
   test('an open market closes next', () => {
     expect(nextChange('USA', z('2026-12-17T16:18Z'))).toEqual({ kind: 'closes', at: z('2026-12-17T21:00Z'), unless: null });

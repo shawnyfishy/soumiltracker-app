@@ -47,8 +47,6 @@ export const HOLIDAYS: Record<Market, Holidays> = {
     closed: {},
     unsure: {
       ...RAMADAN, ...EID,
-      // The holiday itself is Friday 18 December. No notice says whether Sunday replaces it.
-      '2026-12-20': 'National Day',
       '2027-02-09': 'National Sport Day',
       '2027-03-07': 'the bank holiday',
     },

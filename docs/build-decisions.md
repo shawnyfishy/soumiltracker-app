@@ -119,3 +119,17 @@ Every call the build made that the plan did not spell out, in the order they wer
 - The close job does not take the refresh claim, so a cron run and a visit at the same moment can both ask Yahoo once; one close is still saved.
 - With fewer than 8 shares carrying a change, one share can appear under both 'Up most' and 'Down most'.
 - The countdown's 'due' hook fires on about half the boundaries; the 5-minute refresh catches the rest.
+
+## Before handing over (19 December 2026)
+
+Shawn: the app is for Soumil alone, so nothing internal shows on his screens.
+
+- The Sources page, the footer ("Prices checked …, for tracking, not for placing trades") and every source name are gone. A browser check reads every screen and detail panel, in every problem state, and fails on any source name, sign-up, feed or disclaimer word.
+- Price problems are worded in one place (`web/note.ts`) from a fixed list. A reason the page does not know gets the plain sentence for its state, so a new server reason can never put a source name on screen.
+- Abu Dhabi's market page drops "First price we have" and the Shares card, because the day's line starts at 11:00 and Abu Dhabi shares are not followed. It shows High, Low and Previous close.
+- An index with no saved history yet drops the History row instead of saying "Starts on launch day".
+- India's table drops the Valuations column, which said how many valuations were behind each figure.
+- While a market trades, its index line gives the time of its price ("up 0.30% at 12:31"), so a delayed price shows as delayed.
+- Ruling: Sunday 20 December 2026 is an ordinary Qatar trading day. National Day fell on Friday 18, Thursday 17 traded (QNA reported its close), and no exchange notice was found. Cost if wrong: on that Sunday Qatar would show as open with no new price.
+- Shawn checks source health at `/api/live` (the `sources` list), behind the same login.
+

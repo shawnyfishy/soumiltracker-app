@@ -10,9 +10,6 @@ import { openSheet } from '../sheet.ts';
 /* ================= PROPERTY ================= */
 let place='Dubai',budget=load('budget',1500000),bedn='1 bed';
 const LO=Math.log(2e5),HI=Math.log(2e7),toB=v=>{const b=Math.exp(LO+(HI-LO)*v/1000),r=10**Math.max(3,Math.floor(Math.log10(b))-1)*(b<1e6?1:.5);return Math.round(b/r)*r};
-const WHY={Dubai:'They come from Dubai Land Department records, published by Data Dubai, and are read every morning.',
-  India:'They are added by hand from the National Housing Bank’s RESIDEX, once a quarter.',
-  'Abu Dhabi':'They are added by hand from the Abu Dhabi Real Estate Centre’s report, every six months.'};
 export const Property={
   html(arg){if(['Dubai','India','Abu Dhabi'].includes(arg))place=arg;return`<div class="mid bi">${seg('pl',[['Dubai'],['India'],['Abu Dhabi']],place)}</div><div id="prop"></div>`},
   mount(){wire('pl',p=>{place=p;history.replaceState(null,'','#/property/'+encodeURIComponent(p));this.show()});this.show()},
@@ -20,7 +17,7 @@ export const Property={
   show(){
     const el=$('#prop');this.t=null;
     if(place==='Dubai'?!V.homes.dubai||!V.city.length:place==='India'?!IND.length:!V.homes.abuDhabi){
-      el.innerHTML=`<h1 class="bi">${place} home prices are not loaded yet.</h1><p class="lede bi" style="--i:1">${WHY[place]} Nothing is shown until then.</p>`;return reveal()}
+      el.innerHTML=`<h1 class="bi">${place} home prices are not loaded yet.</h1>`;return reveal()}
     if(place==='Dubai'){
       const up=DXB.filter(a=>a.y>0).length,old=V.city[0];
       el.innerHTML=`<h1 class="bi">Dubai homes cost about ${Math.round(Math.abs(CITYY))}% ${CITYY<0?'less':'more'} than the year before.</h1><p class="lede bi" style="--i:1">The middle price averaged AED ${N(Math.round(C12))} per sq ft over the 12 months to ${monthYear(C0[0])}. ${day(C0[0],{month:'long'})} alone is at AED ${N(Math.round(C0[1]))}, with late sales still being registered.</p>
@@ -35,11 +32,11 @@ export const Property={
       const L=IND.filter(a=>a.y!=null),b=[...L].sort((a,b)=>b.y-a.y)[0],top=[...IND].sort((a,b)=>b.p-a.p)[0];
       el.innerHTML=`<h1 class="bi">${b.n} rose fastest, up ${num(b.y,1)}% in a year.</h1><p class="lede bi" style="--i:1">${top.n} is still the most expensive, at ₹${top.p.toLocaleString('en-IN')} per sq ft. Figures are for ${quarter(V.homes.india)}.</p>
       ${this.budget('INR',`<div class="buys" id="buys"></div>`)}
-      <section class="block"><div class="bar2 rise"><h2>Ten cities</h2><p class="note">National Housing Bank, from home loan valuations</p></div><div id="pt"></div></section>`;
-      (this.t=table($('#pt'),{rows:IND,sort:'p',cols:[{k:'n',t:'City',v:a=>a.n,h:a=>`<div class="who">${dot(a.h.map(p=>p[1]))}<button type="button" class="nm" data-open="${esc(a.id)}">${esc(a.n)}</button></div>`},{k:'p',t:'Per sq ft',v:a=>a.p,h:a=>whole(a.p,'INR')},{k:'r',t:'In riyals',c:'p1',v:a=>a.p,h:a=>whole(a.p*RATE.INR,'QAR')},{k:'y',t:'In a year',v:a=>a.y,h:a=>col(a.y,1)},{k:'k',t:'Valuations',c:'p1',v:a=>a.k,h:a=>N(a.k)}]}));
-    }else{const ad=V.homes.abuDhabi,ch=ad.changes,f=ch.flatPrices;el.innerHTML=`<h1 class="bi">Abu Dhabi flats sold for ${f?`${Math.abs(f)}% ${f<0?'less':'more'} than`:'the same as'} a year earlier.</h1><p class="lede bi" style="--i:1">These are yearly changes for ${half(ad.through)}. No free source publishes Abu Dhabi prices per sq ft, so the app does not show any.</p>
+      <section class="block"><div class="bar2 rise"><h2>Ten cities</h2><p class="note">Per sq ft of carpet area</p></div><div id="pt"></div></section>`;
+      (this.t=table($('#pt'),{rows:IND,sort:'p',cols:[{k:'n',t:'City',v:a=>a.n,h:a=>`<div class="who">${dot(a.h.map(p=>p[1]))}<button type="button" class="nm" data-open="${esc(a.id)}">${esc(a.n)}</button></div>`},{k:'p',t:'Per sq ft',v:a=>a.p,h:a=>whole(a.p,'INR')},{k:'r',t:'In riyals',c:'p1',v:a=>a.p,h:a=>whole(a.p*RATE.INR,'QAR')},{k:'y',t:'In a year',v:a=>a.y,h:a=>col(a.y,1)}]}));
+    }else{const ad=V.homes.abuDhabi,ch=ad.changes,f=ch.flatPrices;el.innerHTML=`<h1 class="bi">Abu Dhabi flats sold for ${f?`${Math.abs(f)}% ${f<0?'less':'more'} than`:'the same as'} a year earlier.</h1><p class="lede bi" style="--i:1">These are yearly changes for ${half(ad.through)}.</p>
       <section class="facts t-Abu bi" style="--i:2;margin-top:44px">${[['flatPrices','Flat prices'],['villaPrices','Villa prices'],['flatRents','New flat rents'],['villaRents','New villa rents']].map(([k,b])=>`<div><strong>${ch[k]>0?'+':''}${ch[k]}%</strong><span>${b}</span></div>`).join('')}</section>
-      <section class="block two"><div class="card rise"><h3>Where this comes from</h3><p class="src s0">The Abu Dhabi Real Estate Centre's half-year report, added by hand when a new one comes out. The next one covers ${nextHalf(ad.through)}.</p></div><div class="card rise"><h3>The Abu Dhabi market today</h3><p class="res">${num(MAIN['Abu Dhabi'].p)} <small>${col(MAIN['Abu Dhabi'].d)}</small></p><p class="src s0"><a class="link" href="#/markets/Abu%20Dhabi">Open the Abu Dhabi market</a></p></div></section>`}
+      <section class="block two"><div class="card rise"><h3>Next figures</h3><p class="src s0">${nextHalf(ad.through)}, once they are published.</p></div><div class="card rise"><h3>The Abu Dhabi market today</h3><p class="res">${num(MAIN['Abu Dhabi'].p)} <small>${col(MAIN['Abu Dhabi'].d)}</small></p><p class="src s0"><a class="link" href="#/markets/Abu%20Dhabi">Open the Abu Dhabi market</a></p></div></section>`}
     const r=$('#b-r');if(r){r.addEventListener('input',()=>{budget=toB(+r.value);save('budget',budget);this.money()});this.money(true)}this.size();reveal();
   },
   money(){

@@ -32,6 +32,9 @@ const C=(method,params={})=>new Promise(r=>{w[++id]=r;ws.send(JSON.stringify({id
 const J=async e=>{const r=await C('Runtime.evaluate',{expression:`(async()=>{${e}})()`,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)errs.push('eval: '+e.slice(0,80)+' -> '+(r.exceptionDetails.exception?.description||''));return r.result?.value};
 await C('Runtime.enable');await C('Page.enable');await C('Network.enable');await C('Log.enable');
 let bad=0,n=0;const ok=(name,v,x='')=>{n++;if(!v)bad++;console.log((v?'ok   ':'FAIL ')+name+(x!==''?'  ['+x+']':''))};
+// Words that belong to us, not to Soumil: where numbers come from, how they are read, what is still being set up.
+const INSIDE=/yahoo|free (feed|history|source|sign)|sign-?up|data dubai|land department|housing bank|residex|real estate centre|placing trades|prices checked|failed our checks|\bsources?\b|launch day|first price we have|st\.? louis|\bfred\b|cloudflare|\bworker\b|exchange says|added by hand|valuations/i;
+const leak=async()=>{const t=await J('return document.body.innerText+" "+document.title');const m=t?.match(INSIDE);return m?`"${m[0]}" in: ${t.slice(Math.max(0,m.index-70),m.index+70).replace(/\s+/g,' ')}`:''};
 const size=(w,h)=>C('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<768});
 const mouse=(type,x,y,b='left')=>C('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!mouse.d?'none':b,buttons:type==='mouseReleased'?0:mouse.d||type==='mousePressed'?1:0,clickCount:type==='mouseMoved'?0:1});
 const click=async(sel,k=0)=>{const r=await J(`const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${k}];if(!e)return null;const b0=e.getBoundingClientRect();if(b0.top<90||b0.bottom>innerHeight-90)e.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,60));const b=e.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]`);if(!r){ok('find '+sel,false);return}await mouse('mouseMoved',...r);await mouse('mousePressed',...r);await mouse('mouseReleased',...r)};
@@ -73,15 +76,27 @@ async function desk(){
   await click('#reach .chip');await zz(600);ok('area chip opens sheet',await J(`return document.querySelectorAll('#sheet tbody tr').length>2`),await J(`return document.querySelector('#sheet h2').textContent`));await click('#shut');await zz(600);
   const sc=await J(`const c=document.querySelector('#scat circle');c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,80));const b=c.getBoundingClientRect();return[b.x+b.width/2,b.y+b.height/2]`);await mouse('mouseMoved',...sc);await zz(60);ok('scatter tooltip',await J(`return document.querySelector('#scat .tip').style.display==='block'`),await J(`return document.querySelector('#scat .tip').textContent`));await mouse('mousePressed',...sc);await mouse('mouseReleased',...sc);await zz(600);ok('dot opens area',await J(`return !document.querySelector('#sheet').inert`));await key('Escape');await zz(500);
   await click('#pl button',1);await zz(500);ok('india',/Bengaluru/.test(await J(`return document.querySelector('h1').textContent`)));await click('#buys button',3);await zz(500);ok('city sheet',/Delhi/.test(await J(`return document.querySelector('#sheet h2').textContent`)));await key('Escape');await zz(500);await click('#pl button',2);await zz(400);ok('abu dhabi',/20%/.test(await J(`return document.querySelector('h1').textContent`)));
-  await click('#tabs a',4);await zz(900);ok('sources',await J(`return document.querySelectorAll('.srcs tbody tr').length`)===10);
   // search
   await key('/',{text:'/'});await zz(400);ok('slash opens search',await J(`return document.querySelector('#find').open`));await C('Input.insertText',{text:'marina'});await zz(80);await key('ArrowDown');await key('Enter');await zz(600);ok('search opens an area',await J(`return !document.querySelector('#sheet').inert`),await J(`return document.querySelector('#sheet h2')?.textContent`));await key('Escape');await zz(500);
   await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'zzqq'});await zz(80);ok('no match message',/Nothing matches/.test(await J(`return document.querySelector('#hits').textContent`)));await key('Escape');await zz(200);
-  await J(`history.back()`);await zz(700);ok('back button',/property/.test(await J(`return location.hash`)),await J(`return location.hash`));
+  // The page before Property was Shares: back returns there.
+  await J(`history.back()`);await zz(700);ok('back button',/shares/.test(await J(`return location.hash`)),await J(`return location.hash`));
+  ok('four tabs, and no Sources',await J(`return [...document.querySelectorAll('#tabs a')].map(a=>a.textContent.trim()).join(',')`)==='Today,Markets,Shares,Property',await J(`return [...document.querySelectorAll('#tabs a')].map(a=>a.textContent.trim()).join(',')`));
+  await J(`location.hash='#/sources'`);await zz(900);ok('an old Sources link opens Today',await J(`return document.title`)==='Today | Soumil',await J(`return document.title`));
+  // every screen and every kind of detail panel, read as Soumil sees them
+  for(const u of['today','markets/Qatar','markets/Dubai','markets/Abu%20Dhabi','markets/India','markets/USA','shares','property/Dubai','property/India','property/Abu%20Dhabi']){
+    await C('Page.navigate',{url:`${BASE}/?in${u.length}#/${u}`});await zz(900);ok('nothing internal on '+u,!await leak(),await leak())}
+  for(const[u,sel]of[['shares','#st .nm'],['markets/Dubai','#mk-t .nm'],['property/Dubai','#pt .nm'],['property/India','#pt .nm']]){
+    await C('Page.navigate',{url:`${BASE}/?sh${u.length}#/${u}`});await zz(900);await click(sel);await zz(700);ok('nothing internal in a detail panel from '+u,!await leak(),await leak());await key('Escape');await zz(400)}
+  await C('Page.navigate',{url:`${BASE}/?ad#/markets/Abu%20Dhabi`});await zz(900);
+  ok('Abu Dhabi shows only figures it has for the whole day',await J(`return [...document.querySelectorAll('#mk-kv dt')].map(d=>d.textContent).join(',')`)==='High,Low,Previous close',await J(`return [...document.querySelectorAll('#mk-kv dt')].map(d=>d.textContent).join(',')`));
+  ok('Abu Dhabi has no shares card',!await J(`return [...document.querySelectorAll('#mkt .card h3')].some(h=>/^Shares$/.test(h.textContent))`));
+  await C('Page.navigate',{url:`${BASE}/?qa#/markets/Qatar`});await zz(900);
+  ok('an index with no saved history yet shows no History row',!/History/.test(await J(`return document.querySelector('#mk-kv').textContent`)),await J(`return document.querySelector('#mk-kv').textContent`));
   // motion
-  await J(`location.hash='#/today'`);await zz(800);const m=await J(`const l=document.querySelector('#tabs .lens'),T=[];document.querySelectorAll('#tabs a')[4].click();const s=performance.now();const x=()=>+l.style.transform.match(/-?[\\d.]+/)[0];const a=x();await new Promise(r=>{const f=()=>{T.push([Math.round(performance.now()-s),x()]);performance.now()-s<700?requestAnimationFrame(f):r()};f()});const z=x();return T.filter((_,i)=>i%6===0).map(([t,v])=>t+'ms '+((v-a)/(z-a)).toFixed(2))`);console.log('tab lens spring:',m?.join(', '));
+  await J(`location.hash='#/today'`);await zz(800);const m=await J(`const l=document.querySelector('#tabs .lens'),T=[];document.querySelectorAll('#tabs a')[3].click();const s=performance.now();const x=()=>+l.style.transform.match(/-?[\\d.]+/)[0];const a=x();await new Promise(r=>{const f=()=>{T.push([Math.round(performance.now()-s),x()]);performance.now()-s<700?requestAnimationFrame(f):r()};f()});const z=x();return T.filter((_,i)=>i%6===0).map(([t,v])=>t+'ms '+((v-a)/(z-a)).toFixed(2))`);console.log('tab lens spring:',m?.join(', '));
 }
-async function widths(){for(const[w0,h]of[[320,640],[360,740],[390,844],[600,900],[768,1024],[901,800],[1024,768],[1180,820],[1280,720],[1440,900],[1920,1080]]){await size(w0,h);const out=[];for(const u of['today','markets/Qatar','markets/USA','shares','property/Dubai','property/India','property/Abu%20Dhabi','sources']){await C('Page.navigate',{url:`${BASE}/?w${w0}${u.length}#/${u}`});await zz(650);const r=await J(`document.querySelectorAll('.rise').forEach(e=>e.classList.add('seen'));const W=document.documentElement.clientWidth,o=document.documentElement.scrollWidth-W,b=[...document.querySelectorAll('main *')].filter(e=>{if(e.closest('svg,.reel,.sr,.sun')||!e.offsetParent)return false;const r=e.getBoundingClientRect();return r.width&&(r.right>W+1||r.left<-1)}).slice(0,3).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right));return[o,b.join(' ')]`);if(!r||r[0]>0||r[1])out.push(u+' '+r)}ok('width '+w0,!out.length,out.join(' ; '))}}
+async function widths(){for(const[w0,h]of[[320,640],[360,740],[390,844],[600,900],[768,1024],[901,800],[1024,768],[1180,820],[1280,720],[1440,900],[1920,1080]]){await size(w0,h);const out=[];for(const u of['today','markets/Qatar','markets/USA','shares','property/Dubai','property/India','property/Abu%20Dhabi','markets/Abu%20Dhabi']){await C('Page.navigate',{url:`${BASE}/?w${w0}${u.length}#/${u}`});await zz(650);const r=await J(`document.querySelectorAll('.rise').forEach(e=>e.classList.add('seen'));const W=document.documentElement.clientWidth,o=document.documentElement.scrollWidth-W,b=[...document.querySelectorAll('main *')].filter(e=>{if(e.closest('svg,.reel,.sr,.sun')||!e.offsetParent)return false;const r=e.getBoundingClientRect();return r.width&&(r.right>W+1||r.left<-1)}).slice(0,3).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right));return[o,b.join(' ')]`);if(!r||r[0]>0||r[1])out.push(u+' '+r)}ok('width '+w0,!out.length,out.join(' ; '))}}
 // Every row of "when something is wrong, missing or old", and following shares. Our own API's answers are
 // changed inside the browser, so the database is never touched and no request leaves localhost.
 let rule=null;
@@ -107,7 +122,6 @@ async function states(){
   const text=s=>J(`return document.querySelector(${JSON.stringify(s)})?.textContent??null`);
   const lane=m=>J(`return [...document.querySelectorAll('#day .lane')].find(l=>l.textContent.includes(${JSON.stringify(m)})).querySelector('.v').textContent`);
   const sec=s=>J(`return document.querySelector(${JSON.stringify(s)})?.closest('section')?.textContent??null`);
-  const row=w=>J(`return [...document.querySelectorAll('.srcs tbody tr')].find(r=>r.textContent.startsWith(${JSON.stringify(w)})).textContent`);
   const tileOf=n=>J(`return [...document.querySelectorAll('#stars .tile')].find(t=>t.textContent.includes(${JSON.stringify(n)}))?.querySelector('.d').innerHTML??null`);
   const q=(sym,x)=>l=>Object.assign(l.quotes[sym],x);
   const HELD={state:'checking',reason:'The new price is 22.0% away from the last close, so it is being checked'};
@@ -120,12 +134,11 @@ async function states(){
     set(l=>{q('QNBK.QA',{state:'late',reason:'Yahoo Finance is not responding'})(l);Object.assign(l.sources.find(r=>r.what.startsWith('Qatar')),{state:'down',note:'Yahoo Finance is not responding'})});
     await go('#/today',400);ok('reduced motion: the day is shown at the time at once',await text('.dayhead strong')==='19:18',await text('.dayhead strong'));await zz(800);
     ok('Yahoo down: the tile dates its price',/from 1\d:\d\d/.test(await tileOf('QNB')),await tileOf('QNB'));
-    await click('#stars [data-open="QNBK.QA"]');await zz(300);ok('Yahoo down: the last good price, its time, and why',/18\.30/.test(await text('#sheet .price'))&&/^Yahoo Finance is not responding\. This price is from 1\d:\d\d\.$/.test(await text('#sheet .cond')),await text('#sheet .cond'));await key('Escape');
-    await go('#/sources');ok('Yahoo down: Sources says so',/Yahoo Finance is not responding/.test(await row('Qatar')),await row('Qatar'));
+    await click('#stars [data-open="QNBK.QA"]');await zz(300);ok('prices not updated: the last good price and its time',/18\.30/.test(await text('#sheet .price'))&&/^Prices could not be updated\. This price is from 1\d:\d\d\.$/.test(await text('#sheet .cond')),await text('#sheet .cond'));ok('prices not updated: nothing internal on screen',!await leak(),await leak());await key('Escape');
     // held, and two sources apart
     set(q('QNBK.QA',HELD));await go('#/today');ok('held: the tile says checking',/checking/.test(await tileOf('QNB')),await tileOf('QNB'));
     await click('#stars [data-open="QNBK.QA"]');await zz(300);ok('held: the last confirmed price, marked',/18\.30/.test(await text('#sheet .price'))&&/so it is being checked\. This is the last confirmed price\.$/.test(await text('#sheet .cond')),await text('#sheet .cond'));await key('Escape');
-    set(q('^GSPC',{state:'checking',reason:'Two sources disagree'}));await go('#/markets/USA');ok('two sources disagree',await text('#mk-n')==='Two sources disagree. This is the last confirmed price.',await text('#mk-n'));
+    set(q('^GSPC',{state:'checking',reason:'Two sources disagree'}));await go('#/markets/USA');ok('figures that disagree: being confirmed',await text('#mk-n')==='The latest figure is being confirmed. This is the last confirmed price.',await text('#mk-n'));ok('figures that disagree: nothing internal on screen',!await leak(),await leak());
     // a holiday, seen the next day
     set(l=>{l.now=Date.parse('2026-12-18T09:00Z')});await go('#/today');const qa=await lane('Qatar');ok('holiday: closed today, with the previous close',/closed today/.test(qa)&&/10,436\.54/.test(qa),qa);
     ok('a move from Thursday does not say today',/on Thursday/.test(await tileOf('QNB')),await tileOf('QNB'));
@@ -133,10 +146,10 @@ async function states(){
     // lines that start late or are missing
     set();await go('#/today');const under=await text('.note.under');ok('day starts late: the note says from when',/No Abu Dhabi prices before 1\d:\d\d\./.test(under),under);
     set(q('DFMGI.AE',{points:[]}));await go('#/today');const du=await lane('Dubai');ok('no line: Dubai still shows its price',/6,864\.24/.test(du),du);
-    ok('no line: the note says which line is missing',/Dubai’s line is missing from the free feed\./.test(await text('.note.under')),await text('.note.under'));
+    ok('no line: the note says which line is missing',/Dubai’s line is not available\./.test(await text('.note.under')),await text('.note.under'));
     // only the closing price, as Yahoo sent for Dubai on 18 December: one point is not a line
     set(q('DFMGI.AE',{points:[[Date.parse('2026-12-17T11:00Z'),6864.24]]}));await go('#/today');
-    ok('one point: the note says the line is missing, not when prices start',/Dubai’s line is missing from the free feed\./.test(await text('.note.under'))&&!/No Dubai prices before/.test(await text('.note.under')),await text('.note.under'));
+    ok('one point: the note says the line is missing, not when prices start',/Dubai’s line is not available\./.test(await text('.note.under'))&&!/No Dubai prices before/.test(await text('.note.under')),await text('.note.under'));
     // a session missing before
     set(q('FADGI.FGI',{since:'2026-12-15'}));await go('#/markets/Abu%20Dhabi');ok('a change across a gap says since when',/since Tuesday/.test(await text('#mk-d')),await text('#mk-d'));
     ok('a change across a gap: the heading says than on which day',/^Abu Dhabi closed [\d.]+% lower than on Tuesday\.$/.test(await text('#view h1')??''),await text('#view h1'));
@@ -144,13 +157,11 @@ async function states(){
     ok('a change across a gap while open: the heading names the close it runs from',/^Abu Dhabi is down [\d.]+% since Tuesday’s close\.$/.test(await text('#view h1')??''),await text('#view h1'));
     set(l=>{l.now=Date.parse('2026-12-17T08:00Z');Object.assign(l.quotes['FADGI.FGI'],{since:'2026-12-15',pct:0.01})});await go('#/markets/Abu%20Dhabi');
     ok('flat across a gap while open: the heading does not say today',await text('#view h1')==='Abu Dhabi is level with Tuesday’s close.',await text('#view h1'));
-    // the US close comes in after midnight in Doha: the date and the minute are both Doha's
-    set(l=>{l.now=Date.parse('2026-12-18T02:00Z');const r=l.sources.find(r=>/^USA/.test(r.what));r.asOf=Date.parse('2026-12-17T22:15:59Z')});await go('#/sources');
-    const us=await J(`return[...document.querySelectorAll('#view tbody tr')].find(r=>/^USA/.test(r.textContent.trim()))?.textContent??''`);
-    ok('Sources: a price read after midnight in Doha carries that date',/18 Dec, 01:15/.test(us)&&!/17 Dec, 01:15/.test(us),us.replace(/\s+/g,' ').slice(0,140));
+    // an index while its market trades says the time of its price
+    set(l=>{l.now=Date.parse('2026-12-17T08:00Z')});await go('#/markets/Qatar');
+    ok('open: the index says the time of its price',/% at \d\d:\d\d, [\d,.]+ points$/.test(await text('#mk-d')??''),await text('#mk-d'));
     // property late, Abu Dhabi shares
-    set(l=>Object.assign(l.sources.find(r=>r.what==='Dubai homes'),{state:'late',note:'Overdue'}));await go('#/sources');ok('property late: Overdue in Sources',/November 2026\. Overdue/.test(await row('Dubai homes')),await row('Dubai homes'));
-    ok('Abu Dhabi shares wait for the sign-up',/Waiting for the free exchange sign-up/.test(await row('Abu Dhabi shares')),await row('Abu Dhabi shares'));
+    set(l=>Object.assign(l.sources.find(r=>r.what==='Dubai homes'),{state:'late',note:'Overdue'}));
     await go('#/property/Dubai');ok('property late: the last figures keep their period',/November 2026/.test(await text('.lede')),await text('.lede'));
     // no change saved yet, no stars
     set(q('NVDA',{pct:null,last:null}));await go('#/today');const nv=await tileOf('NVIDIA');ok('no saved change: no arrow and no 0%',nv!==null&&!/%|class="ar/.test(nv),nv);
@@ -164,7 +175,7 @@ async function states(){
     ok('login expired: the page says to reload, not offline',await text('#off')==='Your login has expired. Reload the page to sign in again.',await text('#off'));
     // the property figures not loaded yet, as on launch day
     set(null,b=>{b.property.dubai=null;b.property.india=null;b.property.abuDhabi=null});
-    for(const p of ['Dubai','India','Abu Dhabi']){await go('#/property/'+encodeURIComponent(p));const h=await text('#view h1');ok(`no ${p} property figures: the page says so`,h===`${p} home prices are not loaded yet.`,h)}
+    for(const p of ['Dubai','India','Abu Dhabi']){await go('#/property/'+encodeURIComponent(p));const h=await text('#view h1');ok(`no ${p} property figures: the page says so`,h===`${p} home prices are not loaded yet.`,h);ok(`no ${p} property figures: nothing internal on screen`,!await leak(),await leak())}
     await go('#/today');ok('no property figures: Today still draws',/Star a share|QNB/.test(await text('#stars')??''),await text('#view h1'));
     // a Saturday: every move is from an earlier day
     set(l=>{l.now=Date.parse('2026-12-19T09:00Z')});await go('#/shares');
@@ -172,7 +183,7 @@ async function states(){
     ok('Saturday: the table names the day',/on Thursday/.test(await text('#st tbody')??''),(await text('#st tbody'))?.slice(0,140));
     await go('#/today');ok('Saturday: the movers name the day',/on Thursday/.test(await text('.rows')??''),await text('.rows'));
     const hs=await sec('.heat');ok('Saturday: the heat map names the day',!/Every share today/.test(hs??'')&&/on Thursday/.test(hs??''),hs?.slice(0,160));
-    await go('#/markets/Qatar');ok('Saturday: the market heading names the day',/closed 0\.12% lower on Thursday\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    await go('#/markets/Qatar');ok('Saturday: nothing internal on screen',!await leak(),await leak());ok('Saturday: the market heading names the day',/closed 0\.12% lower on Thursday\.$/.test(await text('#view h1')??''),await text('#view h1'));
     // a Friday with India trading and Qatar shut
     set(l=>{l.now=Date.parse('2026-12-18T09:00Z');for(const x of Object.values(l.quotes))if(/\.NS$|^\^(NSEI|BSESN)$/.test(x.symbol))x.session='2026-12-18'});await go('#/shares');
     ok('Friday: Shares counts only the shares that traded today',/^\d+ of the 16 shares that traded today rose\.$/.test(await text('#view h1')??''),await text('#view h1'));

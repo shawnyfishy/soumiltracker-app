@@ -91,7 +91,7 @@ async function add(symbol: unknown, d: Deps): Promise<Response> {
   if ((await followed(d.db, guess)).filter(i => i.kind === 'share' && i.symbol !== symbol).length >= MOST_PER_MARKET) throw full(guess);
 
   const chart = await fetchChart(symbol, '1y', d.fetch).catch(e => {
-    throw e instanceof FeedDown && e.status === 404 ? new Refused(404, `Yahoo Finance does not know ${symbol}`) : e;
+    throw e instanceof FeedDown && e.status === 404 ? new Refused(404, `${symbol} was not found`) : e;
   });
   const market = marketOf(chart.reading.symbol, chart.exchange);
   if (chart.reading.symbol !== symbol || chart.type !== 'EQUITY' || !market || chart.reading.currency !== CURRENCY[market]) throw only;
@@ -131,7 +131,7 @@ export async function api(req: Request, d: Deps): Promise<Response> {
     throw new Refused(404, 'There is nothing here');
   } catch (e) {
     if (e instanceof Refused) return json(JSON.stringify({ error: e.message }), {}, e.status);
-    if (e instanceof FeedDown) return json(JSON.stringify({ error: `${e.source} is not responding` }), {}, 502);
+    if (e instanceof FeedDown) return json(JSON.stringify({ error: 'Prices could not be reached. Try again in a minute.' }), {}, 502);
     throw e;
   }
 }

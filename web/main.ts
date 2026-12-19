@@ -10,7 +10,6 @@ import { Today } from './views/today.ts';
 import { Markets } from './views/markets.ts';
 import { Shares } from './views/shares.ts';
 import { Property } from './views/property.ts';
-import { Sources } from './views/sources.ts';
 import type { Base, Live } from '../src/api.ts';
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-star],[data-cmp],[data-find],[data-go],[data-open],#shut,#opener');if(!b)return;const d=b.dataset;
@@ -24,11 +23,11 @@ const tabs=$$('#tabs a'),lens=spring({x:0,w:80},a=>{const l=$('#tabs .lens');l.s
 const tab=now=>{const a=tabs.find(a=>a.hasAttribute('aria-current'));if(a)lens.go({x:a.offsetLeft,w:a.offsetWidth},now)};
 
 /* router */
-const VIEWS={today:Today,markets:Markets,shares:Shares,property:Property,sources:Sources},main=$('#view');let view=null,turn=0;
+const VIEWS={today:Today,markets:Markets,shares:Shares,property:Property},main=$('#view');let view=null,turn=0;
 function route(){
   const[,n='today',arg='']=(location.hash||'#/today').split('/'),name=VIEWS[n]?n:'today',v=VIEWS[name],a=decodeURIComponent(arg),first=!view;if(shown)shut();
     tabs.forEach(t=>t.getAttribute('href')==='#/'+name?t.setAttribute('aria-current','page'):t.removeAttribute('aria-current'));tab(first);
-  const my=++turn,put=()=>{if(my!==turn)return;view?.leave?.();forget();view=v;main.innerHTML=v.html(a);main.classList.remove('out');scrollTo(0,0);v.mount(a);reveal();beat();document.title=({today:'Today',markets:'Markets',shares:'Shares',property:'Property',sources:'Sources'})[name]+' | Soumil';if(!first)main.focus({preventScroll:true})};
+  const my=++turn,put=()=>{if(my!==turn)return;view?.leave?.();forget();view=v;main.innerHTML=v.html(a);main.classList.remove('out');scrollTo(0,0);v.mount(a);reveal();beat();document.title=({today:'Today',markets:'Markets',shares:'Shares',property:'Property'})[name]+' | Soumil';if(!first)main.focus({preventScroll:true})};
   if(first||CALM)put();else{main.classList.add('out');setTimeout(put,170)}
 }
 addEventListener('hashchange',route);let rz,wide=innerWidth;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{tab(true);if(innerWidth!==wide){wide=innerWidth;view?.size?.();sheetChart();slide.go({p:shown?1:0},true)}},120)});
@@ -37,7 +36,6 @@ addEventListener('hashchange',route);let rz,wide=innerWidth;addEventListener('re
 // asks every five minutes while it is shown, at once when the Worker says more markets are due, when a market
 // opens or closes, and as soon as the page is shown again.
 const EVERY=5*60_000,off=$('#off'),checked=()=>LIVE?Math.max(0,...Object.values(LIVE.quotes).map(q=>q.fetchedAt)):0;
-const stamp=()=>{const f=checked();$('#stamp').textContent=f?`Prices checked ${day(f,{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Qatar'})}, ${clock(hh(f))} in Doha. For tracking, not for placing trades.`:'No prices checked yet. For tracking, not for placing trades.'};
 
 // New prices redraw the screen in place, except while Soumil is typing, dragging, searching or reading a detail.
 let held=false,pending=false,due=0,retry=0;
@@ -69,7 +67,7 @@ async function pull(force=false){
   if(document.hidden&&view)return;
   try{
     const[b,l]:[Base,Live]=await Promise.all([get('/api/base'),get('/api/live')]),sig=JSON.stringify([b.shares,b.history,b.property,b.rates,l.quotes,l.sources,l.stars]);
-    take(b,l);stamp();off.hidden=true;
+    take(b,l);off.hidden=true;
     if(!view)route();else if(sig!==seen||force)redraw();
     seen=sig;timer=setTimeout(pull,l.more?1500:EVERY);
   }catch(e){

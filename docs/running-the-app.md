@@ -29,11 +29,11 @@ Do these in order. Steps 1 to 4 need a person; nothing here can do them for you.
 
 ## Every day
 
-Nothing. Five timed jobs save the closes of each market and run the daily checks, each twice, two hours apart, so one missed run fixes itself. The Sources page shows when each source last answered.
+Nothing. Five timed jobs save the closes of each market and run the daily checks, each twice, two hours apart, so one missed run fixes itself. Soumil's screens never name a source. To see when each one last answered, log in and open `/api/live` on the live address: its `sources` list has one row per source, with its state and latest figure.
 
 ## When a feed breaks
 
-You will see it on the Sources page, and on the prices themselves: "Yahoo Finance is not responding. This price is from Thursday." The app never fills the gap with a guess. It shows the last good price with its date.
+You will see it in the `sources` list at `/api/live`, and Soumil sees it on the prices themselves: "Prices could not be updated. This price is from Thursday." The app never fills the gap with a guess. It shows the last good price with its date.
 
 1. **Wait a day.** Most outages end by themselves, and the next run fills the missing close.
 2. **Is it them or us?** Open `https://query1.finance.yahoo.com/v8/finance/chart/QNBK.QA?range=1d&interval=5m` in a browser.

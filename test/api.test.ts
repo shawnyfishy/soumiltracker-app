@@ -226,7 +226,7 @@ describe('finding and following shares', () => {
   test('Yahoo down gives a plain message', async () => {
     y.edit(/search/, 500);
     const res = await ask('/api/find?q=aramex');
-    expect([res.status, await res.json()]).toEqual([502, { error: 'Yahoo Finance is not responding' }]);
+    expect([res.status, await res.json()]).toEqual([502, { error: 'Prices could not be reached. Try again in a minute.' }]);
   });
 
   test('following loads a year of history and the price', async () => {
@@ -238,7 +238,7 @@ describe('finding and following shares', () => {
     expect(b.history['ARMX.AE'].length).toBeGreaterThan(150);
     expect(q).toMatchObject({ price: 1.93, session: '2026-12-17', state: 'ok', pct: expect.any(Number) });
   });
-  test.each([['NOPE.AE', 404, 'Yahoo Finance does not know NOPE.AE'], ['VOD.L', 400, 'Only shares from Qatar, Dubai, India and the USA can be followed'],
+  test.each([['NOPE.AE', 404, 'NOPE.AE was not found'], ['VOD.L', 400, 'Only shares from Qatar, Dubai, India and the USA can be followed'],
     ['<script>', 400, 'That is not a share symbol'], [42, 400, 'That is not a share symbol']])('following %s is refused', async (symbol, status, error) => {
     const res = await ask('/api/shares', { method: 'POST', json: { symbol } });
     expect([res.status, await res.json()]).toEqual([status, { error }]);

@@ -22,25 +22,35 @@ const from = (q: Priced, today: string) => {
   const date = dohaDate(q.asOf);
   return date === today ? clock(q.asOf) : `${long(date)}, ${clock(q.asOf)}`;
 };
-const bare = (s: string) => s.replace(/\.$/, '');
+
+// The server's reasons are written for us. Only those listed here reach the screen, in Soumil's words;
+// any other reason gets the plain sentence for its state, so no source or inner working is ever named.
+const PLAIN_OK: Record<string, string> = {
+  'An unusually large move. The company may have split its shares or issued bonus shares.': 'An unusually large move. The company may have split its shares or issued bonus shares.',
+};
+const PLAIN_HELD: Record<string, string> = {
+  'A share split is being checked': 'A share split is being checked',
+  'Two sources disagree': 'The latest figure is being confirmed',
+  'Yahoo changed its last close': 'The last close was revised and is being confirmed',
+};
+const held = (reason: string) =>
+  PLAIN_HELD[reason] ?? (/^The new price is [\d.]+% away from the last close, so it is being checked$/.test(reason) ? reason : 'The latest price is being confirmed');
 
 /** A sentence for the detail panel, or null when the price is simply today's. */
 export function note(q: Priced, today: string): string | null {
-  if (q.state === 'ok') return q.reason || null;
-  if (q.state === 'checking') return `${bare(q.reason)}. This is the last confirmed price.`;
-  if (q.state === 'wrong') return `The newest price failed our checks. This one is from ${from(q, today)}.`;
+  if (q.state === 'ok') return PLAIN_OK[q.reason] ?? null;
+  if (q.state === 'checking') return `${held(q.reason)}. This is the last confirmed price.`;
+  if (q.state === 'wrong') return `A newer price could not be confirmed. This one is from ${from(q, today)}.`;
   if (q.reason === 'No new price yet') return `No new price yet. This is the close of ${long(q.session)}.`;
-  if (q.reason === 'Yahoo Finance is not responding') return `Yahoo Finance is not responding. This price is from ${from(q, today)}.`;
-  if (q.reason === 'Yahoo Finance sent no price') return `Yahoo Finance sent no new price. This one is from ${from(q, today)}.`;
   if (q.reason === 'It has not traded yet in this session') return `No trades yet today. This price is from ${from(q, today)}.`;
   if (q.reason.startsWith('The newest price is from')) return `No newer price yet. This one is from ${from(q, today)}.`;
-  return `${bare(q.reason)}. This price is from ${from(q, today)}.`;
+  return `Prices could not be updated. This price is from ${from(q, today)}.`;
 }
 
 /** Two or three words for a crowded row, or null. */
 export function tag(q: Priced, today: string): string | null {
-  if (q.state === 'ok') return q.reason ? 'unusual move' : null;
-  if (q.state === 'checking') return q.reason === 'Two sources disagree' ? 'sources disagree' : 'checking';
+  if (q.state === 'ok') return PLAIN_OK[q.reason] ? 'unusual move' : null;
+  if (q.state === 'checking') return 'checking';
   const date = q.asOf == null ? q.session : dohaDate(q.asOf);
   return date === today && q.asOf != null ? `from ${clock(q.asOf)}` : `from ${dayWord(date, today)}`;
 }
