@@ -4,7 +4,9 @@ import { closeJob, dailyJob, JOBS, loadHistory } from '../src/jobs.ts';
 import { INDEXES, START } from '../src/list.ts';
 import { checks, closesBefore, follow, quotes, rates, saveCloses, saveRates, unfollow } from '../src/store.ts';
 import type { Deps } from '../src/prices.ts';
-import config from '../wrangler.jsonc?raw';
+import { localDate, sessionOn } from '../src/calendar.ts';
+import { SCHEDULE } from '../src/schedule.ts';
+import type { Market } from '../src/types.ts';
 import { counted, emptyDb } from './db.ts';
 import { json } from './fixtures.ts';
 import { fakeYahoo, inSpark, type Fake } from './yahoo-fake.ts';
@@ -284,10 +286,44 @@ describe('the daily check', () => {
   });
 });
 
-test('every schedule in wrangler.jsonc has a job, and there are five', () => {
-  const list = [...config.slice(config.indexOf('"crons"')).matchAll(/"([^"]+ \* [^"]+)"/g)].map(m => m[1]);
-  expect(list.length).toBe(5);
-  expect(Object.keys(JOBS).sort()).toEqual(list.sort());
+describe('the timed jobs', () => {
+  const OF: Record<keyof typeof JOBS, Market[]> = { india: ['India'], qatar: ['Qatar'], uae: ['Dubai', 'Abu Dhabi'], usa: ['USA'], daily: [] };
+  const HOUR = 3_600_000, DAY = 24 * HOUR;
+  const onDay = (days: string, d: number) => days === '*' || (d >= +days[0] && d <= +days[2]);
+  /** When each run can happen in the week from monday: Vercel's free plan runs it anywhere in the hour. */
+  const runs = (monday: string) => SCHEDULE.flatMap(({ schedule, job, path }) => {
+    const [min, hour, , , days] = schedule.split(' ');
+    return Array.from({ length: 7 }, (_, k) => Date.parse(monday + 'T00:00Z') + k * DAY)
+      .filter(day => onDay(days, new Date(day).getUTCDay()))
+      .map(day => ({ job, path, start: day + +hour * HOUR + +min * 60_000, end: day + +hour * HOUR + +min * 60_000 + HOUR - 1 }));
+  });
+
+  test('ten, two for each job, each on its own address', () => {
+    expect(SCHEDULE.length).toBe(10);
+    expect(Object.keys(JOBS).sort()).toEqual(Object.keys(OF).sort());
+    for (const job of Object.keys(JOBS)) expect(SCHEDULE.filter(s => s.job === job).map(s => s.path)).toEqual([`/api/jobs/${job}/1`, `/api/jobs/${job}/2`]);
+  });
+  test('each runs at most once a day, written the way Vercel\'s free plan accepts', () => {
+    for (const { schedule } of SCHEDULE) expect(schedule).toMatch(/^\d{1,2} \d{1,2} \* \* (\*|[0-6]-[0-6])$/);
+  });
+  test.each(['2027-01-11', '2027-07-12'])('in the week of %s each close job runs on trading days only, after the price settles, before the day ends', monday => {
+    for (const r of runs(monday)) for (const m of OF[r.job]) {
+      const session = sessionOn(m, localDate(m, r.start)), what = `${r.path} ${m} ${new Date(r.start).toISOString()}`;
+      expect(session, what).not.toBeNull();
+      expect(r.start, what).toBeGreaterThanOrEqual(session!.close + 20 * 60_000);
+      expect(localDate(m, r.end), what).toBe(session!.date);
+    }
+  });
+  test.each(['2027-01-11', '2027-07-12'])('in the week of %s every trading day gets both runs of its job', monday => {
+    for (const [job, markets] of Object.entries(OF)) for (const m of markets) for (let k = 0; k < 7; k++) {
+      const date = new Date(Date.parse(monday) + k * DAY).toISOString().slice(0, 10);
+      if (!sessionOn(m, date)) continue;
+      expect(runs(monday).filter(r => r.job === job && localDate(m, r.start) === date).length, `${m} ${date}`).toBe(2);
+    }
+  });
+  test('the daily job runs every day, twice', () => {
+    expect(runs('2027-01-11').filter(r => r.job === 'daily').length).toBe(14);
+  });
 });
 
 test('a share no longer followed is not asked for', async () => {

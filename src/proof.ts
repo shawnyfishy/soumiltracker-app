@@ -1,4 +1,4 @@
-// Temporary. Answers one question: do the free sources answer from Cloudflare, inside the free limits?
+// Answers one question, behind the password at /proof: do the free sources answer from the host's servers?
 export type ProofRow = { name: string; status: number; bytes: number; ms: number; newest: string | null };
 
 const YAHOO = 'https://query1.finance.yahoo.com';
@@ -16,7 +16,7 @@ const SOURCES: [string, string, (body: string) => string | null][] = [
   ['Qatar index', `${YAHOO}/v8/finance/chart/%5EGNRI.QA?range=1d&interval=5m`,
     body => gulfDate(JSON.parse(body).chart.result[0].meta.regularMarketTime)],
   ['Dubai shares', spark(DUBAI), sparkDate],
-  // FRED's official address. Its website version never answers Cloudflare's runtime.
+  // FRED's official address. Its website version refused Cloudflare's servers; this one answers.
   ['S&P check', 'https://api.stlouisfed.org/fred/series/observations?series_id=SP500&file_type=json&sort_order=desc&limit=10&api_key=',
     body => JSON.parse(body).observations[0].date],
   // The largest file the app will ever read. Split in full so its processor time is measured.

@@ -2,8 +2,6 @@
 // be missing, and the code must cope.
 interface Env {
   DB: import('./db.ts').Db;
-  /** Cloudflare only, until the Vercel entry replaces src/index.ts. */
-  ASSETS?: { fetch(req: Request): Promise<Response> };
   /** The one password, at least 12 characters. Without it nothing opens. */
   PASSWORD?: string;
   /** Signs the login cookie, at least 32 random characters. Changing it signs every device out. */

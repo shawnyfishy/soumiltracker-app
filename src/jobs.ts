@@ -73,11 +73,12 @@ export async function dailyJob(d: Deps): Promise<void> {
   }
 }
 
-/** The keys are the schedules in wrangler.jsonc, in UTC. Each runs again two hours later to catch what the first run missed. */
-export const JOBS: Record<string, (d: Deps) => Promise<void>> = {
-  '20 10,12 * * MON-FRI': d => closeJob(d, ['India']),
-  '40 10,12 * * SUN-THU': d => closeJob(d, ['Qatar']),
-  '20 11,13 * * MON-FRI': d => closeJob(d, ['Dubai', 'Abu Dhabi']),
-  '30 21,23 * * MON-FRI': d => closeJob(d, ['USA']),
-  '0 4,6 * * *': dailyJob,
+export type JobName = 'india' | 'qatar' | 'uae' | 'usa' | 'daily';
+/** Each runs twice a day, at the times in src/schedule.ts. */
+export const JOBS: Record<JobName, (d: Deps) => Promise<void>> = {
+  india: d => closeJob(d, ['India']),
+  qatar: d => closeJob(d, ['Qatar']),
+  uae: d => closeJob(d, ['Dubai', 'Abu Dhabi']),
+  usa: d => closeJob(d, ['USA']),
+  daily: dailyJob,
 };
