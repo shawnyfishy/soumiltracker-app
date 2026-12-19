@@ -12,7 +12,11 @@ import { fakeYahoo, inSpark, type Fake } from './yahoo-fake.ts';
 
 let db: Db, y: Fake, time: number, d: Deps;
 const at = (s: string) => { time = Date.parse(s); };
-const followAll = async (...markets: Market[]) => { for (const i of [...START, ...INDEXES]) if (markets.includes(i.market)) await follow(db, i); };
+/** Followed, with their year of closes already asked for, as every share is after launch day. */
+const followAll = async (...markets: Market[]) => {
+  for (const i of [...START, ...INDEXES]) if (markets.includes(i.market)) await follow(db, i);
+  await db.prepare("INSERT OR REPLACE INTO claims (key, at) SELECT 'history:' || symbol, ?1 FROM shares").bind(Date.parse('2026-12-16T00:00Z')).run();
+};
 const ask = (path: string, init: RequestInit & { json?: unknown } = {}) =>
   api(new Request('http://localhost' + path, { ...init, ...(init.json === undefined ? {} : { body: JSON.stringify(init.json) }) }), d);
 const live = async () => (await ask('/api/live')).json() as Promise<Live>;

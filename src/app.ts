@@ -1,9 +1,10 @@
 import { api } from './api.ts';
 import { isLocal, login, sameOrigin, signedIn } from './auth.ts';
-import { ensureTables } from './db.ts';
+import type { Db } from './db.ts';
 import { JOBS } from './jobs.ts';
 import { proof } from './proof.ts';
 import { SCHEDULE } from './schedule.ts';
+import { start, type Homes } from './start.ts';
 import { log } from './store.ts';
 import type { Deps } from './prices.ts';
 
@@ -52,10 +53,18 @@ async function runJob(req: Request, env: Env, path: string): Promise<Response> {
   }
 }
 
-export async function handle(raw: Request, env: Env): Promise<Response> {
+const started = new WeakMap<Db, Promise<void>>();
+/** Sets up the database once for each copy of the app. A failure is tried again on the next request. */
+function ready(env: Env, homes?: Homes): Promise<void> {
+  if (!started.has(env.DB)) started.set(env.DB, start(deps(env), homes).catch(e => { started.delete(env.DB); throw e; }));
+  return started.get(env.DB)!;
+}
+
+/** `homes` is the India and Abu Dhabi figures the build packed in, saved the first time the app runs. */
+export async function handle(raw: Request, env: Env, homes?: Homes): Promise<Response> {
   try {
     const req = await original(raw), { pathname } = new URL(req.url);
-    await ensureTables(env.DB);
+    await ready(env, homes);
     if (pathname.startsWith('/api/jobs/')) return await runJob(req, env, pathname);
     if (pathname === '/api/login') return await login(req, env, env.DB, Date.now());
     if (!sameOrigin(req)) return said(403, 'This page is private.');

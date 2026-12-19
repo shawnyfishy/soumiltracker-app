@@ -4,7 +4,7 @@ import { FeedDown, fetchChart, fetchShares, type Chart } from './feeds/yahoo.ts'
 import { YAHOO, readMarket, type Deps } from './prices.ts';
 import { DATA_DUBAI, importDubai } from './property/dubai.ts';
 import { agrees, cleanBars } from './rules.ts';
-import { closesBefore, dispute, log, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
+import { claim, claimAt, closesBefore, dispute, log, missingHistory, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
 import type { Instrument, Market } from './types.ts';
 import type { RawBar } from './feeds/yahoo.ts';
 import type { Close } from './rules.ts';
@@ -35,6 +35,35 @@ export async function loadHistory(d: Deps, i: Instrument, chart?: Chart): Promis
   return done.length;
 }
 
+/** How many shares a page visit loads history for, and how many are asked for at once. */
+export const PER_VISIT_HISTORY = 6;
+const WEEK = 7 * 86_400_000, HOUR = 3_600_000;
+
+/**
+ * Loads a year of closes for up to `most` followed shares that have none. Returns true when more are waiting.
+ * A share is asked for at most once a week, because Yahoo keeps no history for some (the Gulf indexes), and
+ * an hour later when Yahoo did not answer.
+ */
+export async function fillHistory(d: Deps, most: number): Promise<boolean> {
+  if (d.frozen) return false;
+  const now = d.now(), due = (await missingHistory(d.db)).filter(i => i.tried === null || i.tried <= now - WEEK).slice(0, most + 1);
+  const missed: string[] = [];
+  for (let k = 0; k < Math.min(most, due.length); k += PER_VISIT_HISTORY) {
+    await Promise.all(due.slice(k, Math.min(k + PER_VISIT_HISTORY, most)).map(async ({ tried: _, ...i }) => {
+      if (!(await claim(d.db, 'history:' + i.symbol, WEEK, now))) return;
+      try {
+        await loadHistory(d, i);
+      } catch (e) {
+        if (!(e instanceof FeedDown)) console.error(e);
+        missed.push(i.symbol);
+        await claimAt(d.db, 'history:' + i.symbol, now - WEEK + HOUR);
+      }
+    }));
+  }
+  if (missed.length) await log(d.db, 'history', YAHOO, false, `No year of closes came back for ${missed.join(', ')}. Asking again in an hour`);
+  return due.length > most;
+}
+
 async function rupee({ db, fetch, now }: Deps): Promise<void> {
   const date = new Date(now()).toISOString().slice(0, 10);
   await saveRates(db, [{ currency: 'USD', date, rate: QAR_PER_USD }, { currency: 'AED', date, rate: QAR_PER_USD / AED_PER_USD }]);
@@ -63,7 +92,8 @@ async function sp500({ db, fetch, fredKey }: Deps): Promise<void> {
 export async function dailyJob(d: Deps): Promise<void> {
   await prune(d.db, d.now() - 90 * 86_400_000);
   // One source failing must not stop the next. Dubai's file is the heaviest, so it goes last.
-  for (const [source, step] of [[YAHOO, rupee], [FRED, sp500], [DATA_DUBAI, importDubai]] as const) {
+  const history = async (d: Deps) => { await fillHistory(d, Infinity); };
+  for (const [source, step] of [[YAHOO, rupee], [YAHOO, history], [FRED, sp500], [DATA_DUBAI, importDubai]] as const) {
     try {
       await step(d);
     } catch (e) {

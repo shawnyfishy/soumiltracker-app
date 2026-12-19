@@ -253,3 +253,33 @@ export async function periods(db: Db): Promise<Map<string, string>> {
   const { results } = await db.prepare("SELECT key, body ->> '$.through' AS through FROM blobs WHERE key LIKE 'property:%'").all<{ key: string; through: string | null }>();
   return new Map(results.filter(r => r.through).map(r => [r.key.slice(9), r.through!]));
 }
+
+/** Adds the starting list, only when nothing at all is followed, so a share Soumil removed never comes back. */
+export async function addStartingList(db: Db, list: Instrument[]): Promise<void> {
+  await db.prepare(`
+    INSERT INTO shares (symbol, code, name, full_name, market, currency, kind, position)
+    SELECT value ->> 'symbol', value ->> 'code', value ->> 'name', value ->> 'fullName', value ->> 'market', value ->> 'currency', value ->> 'kind', value ->> 'position'
+    FROM json_each(?1) WHERE NOT EXISTS (SELECT 1 FROM shares)
+    ON CONFLICT (symbol) DO NOTHING`).bind(JSON.stringify(list)).run();
+}
+
+/** Saves figures under `key` unless the saved ones already reach as far, by their `through` date. */
+export async function saveNewer(db: Db, key: string, body: string): Promise<void> {
+  await db.prepare(`
+    INSERT INTO blobs (key, body) VALUES (?1, ?2)
+    ON CONFLICT (key) DO UPDATE SET body = excluded.body, at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    WHERE coalesce(blobs.body ->> '$.through', '') < (excluded.body ->> '$.through')`).bind(key, body).run();
+}
+
+/** Followed shares and indexes with no close saved at all, and when their history was last asked for. */
+export async function missingHistory(db: Db): Promise<(Instrument & { tried: number | null })[]> {
+  const { results } = await db.prepare(`
+    SELECT ${SHARE}, c.at AS tried FROM shares s LEFT JOIN claims c ON c.key = 'history:' || s.symbol
+    WHERE NOT EXISTS (SELECT 1 FROM closes WHERE symbol = s.symbol) ORDER BY kind, market, position, symbol`).all<Instrument & { tried: number | null }>();
+  return results;
+}
+
+/** Moves a claim's time, so it can be given again earlier than usual. */
+export async function claimAt(db: Db, key: string, at: number): Promise<void> {
+  await db.prepare('UPDATE claims SET at = ?2 WHERE key = ?1').bind(key, at).run();
+}
