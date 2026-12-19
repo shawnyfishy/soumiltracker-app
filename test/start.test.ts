@@ -73,6 +73,14 @@ describe('an empty database', () => {
     await start(d, HOMES);
     expect(await db.prepare("SELECT at FROM blobs WHERE key = 'property:india'").first<number>('at')).toBe(at);
   });
+  test('a home-figures file that cannot be read is logged and the rest still starts', async () => {
+    await start(d, { india: 'city,quarter_end,price_sqft\nMumbai,not a date,abc\n', abuDhabi: HOMES.abuDhabi });
+    expect((await followed(db)).length).toBe(INDEXES.length + START.length);
+    expect(await blob(db, 'property:india')).toBeNull();
+    expect(JSON.parse((await blob(db, 'property:abuDhabi'))!)).toEqual(parseAbuDhabi(HOMES.abuDhabi));
+    const said = await db.prepare("SELECT detail FROM checks WHERE ok = 0").all<{ detail: string }>();
+    expect(said.results.map(r => r.detail)).toEqual([expect.stringMatching(/^The India home figures packed into the app could not be read: /)]);
+  });
   test('the first request to the app sets it up', async () => {
     await handle(new Request('http://localhost:4321/api/live'), { DB: db, LOCAL: '1', FREEZE: '2026-12-17T16:18:00Z' }, HOMES);
     expect((await followed(db)).length).toBe(INDEXES.length + START.length);
@@ -132,6 +140,31 @@ describe('a year of closes for shares that have none', () => {
     expect(await live()).toBe(true);
     expect(await live()).toBe(false);
     expect(await loaded()).toBe(6);
+  });
+  test('launching on a trading day: the first visits save today\'s close, and the year still comes', async () => {
+    await followSix();
+    for (const i of INDEXES) await follow(db, i); // as in the starting list
+    time = Date.parse('2026-12-17T16:18Z'); // Thursday, every market but the USA closed
+    const live = async () => ((await (await api(new Request('http://localhost/api/live'), d)).json()) as Live).more;
+    for (let k = 0; k < 20 && (await live()); k++);
+    for (const symbol of SIX) expect([symbol, await closes(symbol)]).toEqual([symbol, expect.any(Number)]);
+    for (const symbol of ['QNBK.QA', 'EMAAR.AE', 'RELIANCE.NS', 'NVDA']) expect(await closes(symbol), symbol).toBeGreaterThan(190);
+  });
+  test('a close saved by the close job does not stop the year', async () => {
+    await followSix();
+    time = Date.parse('2026-12-17T16:18Z');
+    const { closeJob } = await import('../src/jobs.ts');
+    await closeJob(d, ['Qatar', 'India']);
+    expect(await closes('QNBK.QA')).toBe(1);
+    await fillHistory(d, Infinity);
+    for (const symbol of ['QNBK.QA', 'RELIANCE.NS']) expect(await closes(symbol), symbol).toBeGreaterThan(190);
+  });
+  test('the year never changes a close already saved', async () => {
+    await followSix();
+    await db.prepare("INSERT INTO closes (symbol, date, close, volume, source) VALUES ('QNBK.QA', '2026-12-16', 99.5, 1, 'This app')").run();
+    await fillHistory(d, 6);
+    expect(await closes('QNBK.QA')).toBeGreaterThan(190);
+    expect(await db.prepare("SELECT close FROM closes WHERE symbol = 'QNBK.QA' AND date = '2026-12-16'").first<number>('close')).toBe(99.5);
   });
   test('the daily job loads all that are missing', async () => {
     await followSix();

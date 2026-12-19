@@ -280,7 +280,9 @@ describe('the daily check', () => {
     await spx(6974.08);
     await dailyJob(d);
     const L = await checks(db, 9);
-    expect(L.map(c => [c.source, c.ok]).sort()).toEqual([['Data Dubai', true], ['St. Louis Fed', true], ['Yahoo Finance', false]]);
+    // Both Yahoo steps fail: the rupee rate, and the year of closes for shares that have only recent ones.
+    expect(L.map(c => [c.source, c.ok]).sort()).toEqual([['Data Dubai', true], ['St. Louis Fed', true], ['Yahoo Finance', false], ['Yahoo Finance', false]]);
+    expect(L.filter(c => c.source === 'Yahoo Finance').map(c => c.detail.slice(0, 24)).sort()).toEqual(['No year of closes came b', 'Yahoo Finance is not res']);
     expect(L.some(c => c.detail === 'old')).toBe(false);
     expect((await rates(db)).AED.rate).toBeCloseTo(0.99115, 5);
   });

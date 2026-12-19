@@ -16,8 +16,8 @@ Do these in order. Steps 2 to 5 need you in the Vercel dashboard; nothing here c
 
    | Name | Value |
    |---|---|
-   | `PASSWORD` | The password Soumil types. At least 12 characters. |
-   | `SECRET` | 32 or more random characters. It signs the sign-in. Changing it signs everyone out. |
+   | `PASSWORD` | The password Soumil types. At least 12 characters. Changing it signs every device out. |
+   | `SECRET` | 32 or more random characters. It signs the sign-in. Changing it signs every device out too. |
    | `CRON_SECRET` | 16 or more random characters. Vercel sends it with each timed job, and the app refuses a job without it. |
    | `FRED_KEY` | The key from step 4. |
 
@@ -29,7 +29,7 @@ Do these in order. Steps 2 to 5 need you in the Vercel dashboard; nothing here c
 6. **Check the code.** `npm test`, `npm run check` and `npm run test:browser` must all pass.
 7. **Deploy.** Push `main` to GitHub, or press **Redeploy** in Vercel. The first request sets up the database by itself: the tables, the starting list of shares, and the India and Abu Dhabi home figures.
 8. **Check that the free sources answer from Vercel.** Open the live address, sign in, then open `/proof`. Every row needs status 200 and a recent date. Then remove `/proof`: delete `src/proof.ts` and `test/proof.test.ts`, the `/proof` line in `src/app.ts`, `|proof` in the `API` pattern in `scripts/build.mjs`, and the `/proof` cases in `test/app.test.ts` and `test/build.test.ts`. Run `npm test`, commit and deploy again.
-9. **A year of prices.** This loads by itself. Each visit loads 6 shares, and the daily job at 04:00 UTC loads the rest, so give it a day. Expect about 244 closes per Qatar share and about 197 per Dubai share. The three Gulf indexes get no history: Yahoo keeps none for them, so the app saves its own from the first day. Dubai has no past Fridays.
+9. **A year of prices.** This loads by itself, also on a trading day. Each visit loads 6 shares, and the daily job at 04:00 UTC loads the rest, so give it a day. Expect about 244 closes per Qatar share and about 197 per Dubai share. The three Gulf indexes get no history: Yahoo keeps none for them, so the app saves its own from the first day. Dubai has no past Fridays.
 10. **Dubai property** loads itself the next morning.
 11. **Check from outside.** In a private window, open the live address: it must show only the password screen. `/api/base` must say `{"error":"Sign in first."}`. Then sign in on a phone and a laptop and check that the app opens on both. A sign-in lasts 180 days on each device.
 
@@ -97,7 +97,7 @@ To see the app on this PC, run `npm run dev` and open http://localhost:4321. It 
 | What | Who |
 |---|---|
 | Feeds, property updates, holidays | Shawn, unless you and Soumil agree someone else |
-| The password | Whoever owns the Vercel project. Change `PASSWORD` in its settings and redeploy |
+| The password | Whoever owns the Vercel project. Change `PASSWORD` in its settings and redeploy: every device has to sign in again with the new one |
 | Vercel and Turso themselves | No phone support on the free plans. Each has a status page for outages |
 | Yahoo Finance | No support. It is a free, unofficial source, which is why every number is checked |
 | Is a close right? | The exchange's own website: Qatar Stock Exchange, Dubai Financial Market, Abu Dhabi Securities Exchange, NSE India, NYSE and Nasdaq |

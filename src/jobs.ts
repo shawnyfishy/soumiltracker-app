@@ -4,7 +4,7 @@ import { FeedDown, fetchChart, fetchShares, type Chart } from './feeds/yahoo.ts'
 import { YAHOO, readMarket, type Deps } from './prices.ts';
 import { DATA_DUBAI, importDubai } from './property/dubai.ts';
 import { agrees, cleanBars } from './rules.ts';
-import { claim, claimAt, closesBefore, dispute, log, missingHistory, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
+import { addCloses, claim, claimAt, closesBefore, dispute, log, missingHistory, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
 import type { Instrument, Market } from './types.ts';
 import type { RawBar } from './feeds/yahoo.ts';
 import type { Close } from './rules.ts';
@@ -37,22 +37,26 @@ export async function loadHistory(d: Deps, i: Instrument, chart?: Chart): Promis
 
 /** How many shares a page visit loads history for, and how many are asked for at once. */
 export const PER_VISIT_HISTORY = 6;
-const WEEK = 7 * 86_400_000, HOUR = 3_600_000;
+const DAY = 86_400_000, WEEK = 7 * DAY, HOUR = 3_600_000;
 
 /**
- * Loads a year of closes for up to `most` followed shares that have none. Returns true when more are waiting.
- * A share is asked for at most once a week, because Yahoo keeps no history for some (the Gulf indexes), and
- * an hour later when Yahoo did not answer.
+ * Loads a year of closes for up to `most` followed shares that have none older than two weeks. Returns true when
+ * more are waiting. On launch day the visits and the timed jobs save today's close before the year comes, so
+ * "none at all" would leave most shares without their year. The year only adds days: a saved close stays.
+ * A share is asked for at most once a week, because Yahoo keeps no history for some (the Gulf indexes, which
+ * stop being asked once their own closes reach back two weeks), and an hour later when Yahoo did not answer.
  */
 export async function fillHistory(d: Deps, most: number): Promise<boolean> {
   if (d.frozen) return false;
-  const now = d.now(), due = (await missingHistory(d.db)).filter(i => i.tried === null || i.tried <= now - WEEK).slice(0, most + 1);
+  const now = d.now(), before = new Date(now - 2 * WEEK).toISOString().slice(0, 10);
+  const due = (await missingHistory(d.db, before)).filter(i => i.tried === null || i.tried <= now - WEEK).slice(0, most + 1);
   const missed: string[] = [];
   for (let k = 0; k < Math.min(most, due.length); k += PER_VISIT_HISTORY) {
     await Promise.all(due.slice(k, Math.min(k + PER_VISIT_HISTORY, most)).map(async ({ tried: _, ...i }) => {
       if (!(await claim(d.db, 'history:' + i.symbol, WEEK, now))) return;
       try {
-        await loadHistory(d, i);
+        await addCloses(d.db, i.symbol, finalCloses(i, (await fetchChart(i.symbol, '1y', d.fetch)).bars, now), YAHOO);
+        await rebuild(d.db, i.market);
       } catch (e) {
         if (!(e instanceof FeedDown)) console.error(e);
         missed.push(i.symbol);

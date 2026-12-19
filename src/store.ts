@@ -274,12 +274,27 @@ export async function saveNewer(db: Db, key: string, body: string): Promise<void
     WHERE coalesce(blobs.body ->> '$.through', '') <= (excluded.body ->> '$.through') AND blobs.body IS NOT excluded.body`).bind(key, body).run();
 }
 
-/** Followed shares and indexes with no close saved at all, and when their history was last asked for. */
-export async function missingHistory(db: Db): Promise<(Instrument & { tried: number | null })[]> {
+/**
+ * Followed shares and indexes with no close saved before `before` (a date), and when their history was last
+ * asked for. A share that has only the closes of its first few days counts: those come from the timed jobs and
+ * the visits, not from a year of history.
+ */
+export async function missingHistory(db: Db, before: string): Promise<(Instrument & { tried: number | null })[]> {
   const { results } = await db.prepare(`
     SELECT ${SHARE}, c.at AS tried FROM shares s LEFT JOIN claims c ON c.key = 'history:' || s.symbol
-    WHERE NOT EXISTS (SELECT 1 FROM closes WHERE symbol = s.symbol) ORDER BY kind, market, position, symbol`).all<Instrument & { tried: number | null }>();
+    WHERE NOT EXISTS (SELECT 1 FROM closes WHERE symbol = s.symbol AND date < ?1) ORDER BY kind, market, position, symbol`)
+    .bind(before).all<Instrument & { tried: number | null }>();
   return results;
+}
+
+/** Adds the closes not saved yet and returns how many. A close already saved, and checked, is never changed. */
+export async function addCloses(db: Db, symbol: string, rows: Close[], source: string): Promise<number> {
+  if (!rows.length) return 0;
+  const { meta } = await db.prepare(`
+    INSERT INTO closes (symbol, date, close, volume, source)
+    SELECT ?1, value ->> 'date', value ->> 'close', value ->> 'volume', ?2 FROM json_each(?3) WHERE true
+    ON CONFLICT (symbol, date) DO NOTHING`).bind(symbol, source, JSON.stringify(rows)).run();
+  return meta.changes;
 }
 
 /** Moves a claim's time, so it can be given again earlier than usual. */

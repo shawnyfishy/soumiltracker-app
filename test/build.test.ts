@@ -25,7 +25,7 @@ describe('what Vercel is given', () => {
   });
   test('one Node function, as an ES module', () => {
     expect(JSON.parse(readFileSync(OUT + '/functions/api.func/.vc-config.json', 'utf8')))
-      .toEqual({ runtime: 'nodejs24.x', handler: 'index.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: false });
+      .toEqual({ runtime: 'nodejs24.x', handler: 'index.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: false, maxDuration: 60 });
     expect(JSON.parse(readFileSync(OUT + '/functions/api.func/package.json', 'utf8'))).toEqual({ type: 'module' });
   });
   test('the ten jobs, exactly as scheduled', () => {

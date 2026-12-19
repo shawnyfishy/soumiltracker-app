@@ -89,6 +89,11 @@ describe('who gets in', () => {
     const cookie = await signIn();
     expect(await signedIn(withCookie(cookie), env({ SECRET: 'z'.repeat(40) }), NOW)).toBe(false);
   });
+  test('a cookie from before the password was changed lets nobody in', async () => {
+    const cookie = await signIn();
+    expect(await signedIn(withCookie(cookie), env({ PASSWORD: 'a new password, changed' }), NOW)).toBe(false);
+    expect(await signedIn(withCookie(cookie), env(), NOW)).toBe(true);
+  });
   test('the cookie is found among others', async () => {
     const cookie = await signIn();
     expect(await signedIn(withCookie(`a=1; ${cookie}; b=2`), env(), NOW)).toBe(true);

@@ -36,13 +36,16 @@ function cookie(req: Request, name: string): string | null {
   return null;
 }
 
+/** The cookie's signature. It covers the password too, so changing PASSWORD or SECRET signs every device out. */
+const ticket = (env: Env, until: string) => sign(env.SECRET!, `until:${until}\npassword:${env.PASSWORD}`);
+
 /** True when this request comes from a device that signed in, or from this PC with LOCAL=1. */
 export async function signedIn(req: Request, env: Env, now: number): Promise<boolean> {
   if (isLocal(req, env)) return true;
   if (!ready(env)) return false;
   const [until, mac, ...rest] = (cookie(req, COOKIE) ?? '').split('.');
   if (rest.length || !/^\d{13}$/.test(until) || !mac || Number(until) <= now) return false;
-  return same(mac, await sign(env.SECRET!, 'until:' + until));
+  return same(mac, await ticket(env, until));
 }
 
 /** Checks the password posted as JSON and gives this device its cookie. */
@@ -64,6 +67,6 @@ export async function login(req: Request, env: Env, db: Db, now: number): Promis
   const until = now + KEEP;
   return new Response(null, {
     status: 204,
-    headers: { ...PRIVATE, 'Set-Cookie': `${COOKIE}=${until}.${await sign(env.SECRET!, 'until:' + until)}; Max-Age=${KEEP / 1000}; Path=/; HttpOnly; Secure; SameSite=Strict` },
+    headers: { ...PRIVATE, 'Set-Cookie': `${COOKIE}=${until}.${await ticket(env, String(until))}; Max-Age=${KEEP / 1000}; Path=/; HttpOnly; Secure; SameSite=Strict` },
   });
 }

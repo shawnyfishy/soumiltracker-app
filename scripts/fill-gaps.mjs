@@ -8,7 +8,7 @@ import { ensureTables, fromClient } from '../src/db.ts';
 import { fetchChart } from '../src/feeds/yahoo.ts';
 import { finalCloses } from '../src/jobs.ts';
 import { YAHOO } from '../src/prices.ts';
-import { followed, rebuild } from '../src/store.ts';
+import { addCloses, followed, rebuild } from '../src/store.ts';
 import { MARKETS } from '../src/types.ts';
 
 const args = process.argv.slice(2), live = args.includes('--live'), flag = n => args.includes(n) ? args[args.indexOf(n) + 1] : undefined;
@@ -26,11 +26,7 @@ try {
     for (const i of list) {
       try {
         const rows = finalCloses(i, (await fetchChart(i.symbol, '1y', fetch)).bars, Date.now());
-        const { meta } = await db.prepare(`
-          INSERT INTO closes (symbol, date, close, volume, source)
-          SELECT ?1, value ->> 'date', value ->> 'close', value ->> 'volume', ?2 FROM json_each(?3) WHERE true
-          ON CONFLICT (symbol, date) DO NOTHING`).bind(i.symbol, YAHOO, JSON.stringify(rows)).run();
-        table.push({ symbol: i.symbol, added: meta.changes, from: rows[0]?.date ?? '', to: rows.at(-1)?.date ?? '' });
+        table.push({ symbol: i.symbol, added: await addCloses(db, i.symbol, rows, YAHOO), from: rows[0]?.date ?? '', to: rows.at(-1)?.date ?? '' });
       } catch (e) {
         missed.push(`${i.symbol}: ${e instanceof Error ? e.message : e}`);
         table.push({ symbol: i.symbol, added: 'not checked' });

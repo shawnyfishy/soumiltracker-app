@@ -5,6 +5,11 @@
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { SCHEDULE } from '../src/schedule.ts';
+import { parseAbuDhabi, parseIndia } from '../src/property/manual.ts';
+
+// A home-figures file the app could not read stops the build here, so the deploy before it stays live.
+parseIndia(readFileSync('data/india.csv', 'utf8'));
+parseAbuDhabi(readFileSync('data/abu-dhabi.csv', 'utf8'));
 
 const OUT = 'dist/site';
 rmSync(OUT, { recursive: true, force: true });
@@ -50,7 +55,8 @@ await build({
   banner: { js: "import { createRequire as __req } from 'node:module'; const require = __req(import.meta.url);" },
 });
 writeFileSync(FN + '/package.json', JSON.stringify({ type: 'module' }));
-writeFileSync(FN + '/.vc-config.json', JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: false }, null, 2));
+// 60 s is allowed on Hobby with or without Fluid compute; the daily job's history load on launch day needs about 20.
+writeFileSync(FN + '/.vc-config.json', JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: false, maxDuration: 60 }, null, 2));
 writeFileSync(VERCEL + '/config.json', JSON.stringify({
   version: 3,
   routes: [
