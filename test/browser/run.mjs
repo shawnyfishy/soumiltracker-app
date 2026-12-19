@@ -152,7 +152,10 @@ async function states(){
     ok('one point: the note says the line is missing, not when prices start',/Dubai’s line is not available\./.test(await text('.note.under'))&&!/No Dubai prices before/.test(await text('.note.under')),await text('.note.under'));
     // a session missing before
     set(q('FADGI.FGI',{since:'2026-12-15'}));await go('#/markets/Abu%20Dhabi');ok('a change across a gap says since when',/since Tuesday/.test(await text('#mk-d')),await text('#mk-d'));
+    ok('a change across a gap: the close it runs from is named, not called the previous close',/Close on Tuesday/.test(await text('#mk-kv')??'')&&!/Previous close/.test(await text('#mk-kv')??''),await text('#mk-kv'));
     ok('a change across a gap: the heading says than on which day',/^Abu Dhabi closed [\d.]+% lower than on Tuesday\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    set(q('QNBK.QA',{since:'2026-12-15'}));await go('#/today');await click('#stars [data-open="QNBK.QA"]');await zz(400);
+    ok('a share across a gap: the panel names the close it runs from',/Close on Tuesday/.test(await text('#sheet .kv')??'')&&!/Previous close/.test(await text('#sheet .kv')??''),await text('#sheet .kv'));await key('Escape');await zz(300);
     set(l=>{l.now=Date.parse('2026-12-17T08:00Z');l.quotes['FADGI.FGI'].since='2026-12-15'});await go('#/markets/Abu%20Dhabi');
     ok('a change across a gap while open: the heading names the close it runs from',/^Abu Dhabi is down [\d.]+% since Tuesday’s close\.$/.test(await text('#view h1')??''),await text('#view h1'));
     set(l=>{l.now=Date.parse('2026-12-17T08:00Z');Object.assign(l.quotes['FADGI.FGI'],{since:'2026-12-15',pct:0.01})});await go('#/markets/Abu%20Dhabi');

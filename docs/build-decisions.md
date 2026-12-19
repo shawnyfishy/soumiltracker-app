@@ -132,4 +132,4 @@ Shawn: the app is for Soumil alone, so nothing internal shows on his screens.
 - While a market trades, its index line gives the time of its price ("up 0.30% at 12:31"), so a delayed price shows as delayed.
 - Ruling: Sunday 20 December 2026 is an ordinary Qatar trading day. National Day fell on Friday 18, Thursday 17 traded (QNA reported its close), and no exchange notice was found. Cost if wrong: on that Sunday Qatar would show as open with no new price.
 - Shawn checks source health at `/api/live` (the `sources` list), behind the same login.
-
+- Across a missing close, the Markets panel and the share panel name the close a change runs from ("Close on Tuesday") instead of calling it the previous close. Found by comparing Abu Dhabi with the exchange's own page, whose previous close was Thursday's.

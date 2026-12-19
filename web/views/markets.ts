@@ -4,7 +4,7 @@ import { FLAG, flag, path, thin, dot, spark, teeth, STAR, PLUS, CROSS, seg, wire
 import { chart, dateTicks, hourTicks } from '../lib/chart.ts';
 import { spring, springs } from '../lib/spring.ts';
 import { V, TODAY, SAY, IX, MAIN, SH, DXB, IND, C0, C12, CITYY, ORDER, LANES, CITY, WEEK, key, now, nowMs, hh, shift, open, live, when, hoursOf, hoursNext, dayname, monthYear, quarter, half, nextHalf, back, since, share, home, load, save, stars, cmp, CMP, hooks } from '../state.ts';
-import { note, over, against } from '../note.ts';
+import { note, over, against, base } from '../note.ts';
 import { trading } from '../state.ts';
 import { star, add, mover, tile, flip, heat, split, table, shareCols, ui, reveal, beat } from '../parts.ts';
 
@@ -31,7 +31,7 @@ export const Markets={
   },
   fill(){
     const i=IX.filter(x=>x.m===mk)[mix2],hi=i.h&&Math.max(...i.h.v),lo=i.h&&Math.min(...i.h.v),mv=n=>pct(i.p,i.h.v[since(i.h.d,i.h.v,n)]);say($('#mk-p'),num(i.p));$('#mk-d').innerHTML=i.d==null?'No change yet':`${chg(i.d)} ${i.since?over(i,TODAY):open(mk)&&i.session===TODAY&&i.asOf!=null?`at ${clock(hh(i.asOf))}`:open(mk)?'so far today':i.session===TODAY?'at the close':'at the close '+over(i,TODAY)}, ${num(Math.abs(i.p-i.v))} points`;{const n=note(i,TODAY),e=$('#mk-n');e.hidden=!n;e.textContent=n||''}
-    $('#mk-kv').innerHTML=[...(mk==='Abu Dhabi'?[]:[['Open',num(i.day.o)]]),['High',num(i.day.h)],['Low',num(i.day.l)],['Previous close',num(i.v)],...(i.h?[['1 month',chg(mv(1),1)],['1 year',chg(mv(12),1)],['Highest close, 1 year',num(hi)],['Lowest close, 1 year',num(lo)]]:[])].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');this.draw();
+    $('#mk-kv').innerHTML=[...(mk==='Abu Dhabi'?[]:[['Open',num(i.day.o)]]),['High',num(i.day.h)],['Low',num(i.day.l)],[base(i,TODAY),num(i.v)],...(i.h?[['1 month',chg(mv(1),1)],['1 year',chg(mv(12),1)],['Highest close, 1 year',num(hi)],['Lowest close, 1 year',num(lo)]]:[])].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');this.draw();
   },
   draw(){
     const el=$('#mk-plot');if(!el)return;const i=IX.filter(x=>x.m===mk)[mix2];el.setAttribute('aria-label',`${i.n} chart. Use the arrow keys to read values.`);

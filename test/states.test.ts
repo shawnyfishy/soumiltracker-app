@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { note, offline, over, tag } from '../web/note.ts';
+import { base, note, offline, over, tag } from '../web/note.ts';
 
 // Friday 18 December 2026 in Doha. Thursday's Qatar close was at 13:15 Doha time.
 const TODAY = '2026-12-18';
@@ -78,6 +78,13 @@ describe('what the change counts over', () => {
   test('a change across a missing session says since when', () => {
     // Monday 21 December in Dubai, with Friday missing from the free history.
     expect(over(q({ session: '2026-12-21', since: '2026-12-17' }), '2026-12-21')).toBe('since Thursday');
+  });
+});
+
+describe('the close a change is measured from', () => {
+  test('the last session before: the previous close', () => expect(base(q({ session: TODAY }), TODAY)).toBe('Previous close'));
+  test('across a missing session: that close, by its day', () => {
+    expect(base(q({ session: '2026-12-21', since: '2026-12-17' }), '2026-12-21')).toBe('Close on Thursday');
   });
 });
 

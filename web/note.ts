@@ -61,6 +61,11 @@ export function over(q: Priced, today: string): string {
   return q.session === today ? 'today' : `on ${dayWord(q.session, today)}`;
 }
 
+/** The name of the close a change is measured from: "Previous close", or "Close on Tuesday" across a missing session. */
+export function base(q: Priced, today: string): string {
+  return q.since ? `Close on ${dayWord(q.since, today)}` : 'Previous close';
+}
+
 /** The day a past move is measured against, for "closed 1.28% lower …": "than on Tuesday" across a missing close, "on Thursday" for an earlier day, "" for today. */
 export function against(q: Priced, today: string): string {
   if (q.since) return `than on ${dayWord(q.since, today)}`;
