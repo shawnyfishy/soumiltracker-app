@@ -4,7 +4,7 @@ import { V, TODAY, SAY, IX, MAIN, SH, DXB, IND, C0, C12, CITYY, ORDER, LANES, CI
 
 /* ================= SOURCES ================= */
 /** The latest figure of one source: a date and minute for prices, the period for homes, or why there is none. */
-const latest=r=>{if(!r.latest)return r.note;const t=r.what==='Dubai homes'?monthYear(r.latest):r.what==='India homes'?quarter(r.latest):r.what==='Abu Dhabi homes'?half(r.latest):day(r.latest,{day:'numeric',month:'short'})+(r.asOf?', '+clock(hh(r.asOf)):'');return r.state==='ok'?t:`${t}. ${r.note}`};
+const latest=r=>{if(!r.latest)return r.note;const t=r.what==='Dubai homes'?monthYear(r.latest):r.what==='India homes'?quarter(r.latest):r.what==='Abu Dhabi homes'?half(r.latest):(r.asOf?day(r.asOf,{day:'numeric',month:'short',timeZone:'Asia/Qatar'})+', '+clock(hh(r.asOf)):day(r.latest,{day:'numeric',month:'short'}));return r.state==='ok'?t:`${t}. ${r.note}`};
 export const Sources={
   html(){const R=[
     ...V.sources.map(r=>[r.what,r.source,r.check,latest(r),r.state==='ok'])];

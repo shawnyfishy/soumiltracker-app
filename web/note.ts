@@ -51,6 +51,12 @@ export function over(q: Priced, today: string): string {
   return q.session === today ? 'today' : `on ${dayWord(q.session, today)}`;
 }
 
+/** The day a past move is measured against, for "closed 1.28% lower …": "than on Tuesday" across a missing close, "on Thursday" for an earlier day, "" for today. */
+export function against(q: Priced, today: string): string {
+  if (q.since) return `than on ${dayWord(q.since, today)}`;
+  return q.session === today ? '' : `on ${dayWord(q.session, today)}`;
+}
+
 /** Shown while our own server cannot be reached. The page keeps what it last loaded. */
 export function offline(checked: number, today: string): string {
   return `You are offline. Prices from ${dohaDate(checked) === today ? clock(checked) : `${long(dohaDate(checked))}, ${clock(checked)}`}.`;

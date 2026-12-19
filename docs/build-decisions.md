@@ -106,6 +106,9 @@ Every call the build made that the plan did not spell out, in the order they wer
 
 - **A lane needs at least two moments to count as a line; with only the closing price it shows a dot and the note says the line is missing.** On 18 December Yahoo sent Dubai only its 15:00 close, and the note read "No Dubai prices before 14:00", which is Dubai's close in Doha time. *If wrong:* None found.
 
+- **Checked on the first real Saturday (19 December): a market measured across a missing close now reads "closed 0.32% lower than on Wednesday", or while open "is down 0.61% since Tuesday’s close"; Sources dates each price by the moment it was read, in Doha time ("19 Dec, 01:15").** The heading read "lower since Wednesday", and Sources printed Friday's date beside a time from after midnight. *If wrong:* None found.
+- **The first Yahoo request after the local server starts once took longer than the 6-second limit and marked the USA "not responding"; the next answered in 0.4 seconds.** Left as is: the app retries every 5 minutes until the close is saved, and Cloudflare does not start cold the same way. *If wrong:* If it happens on Cloudflare, the Sources page shows it and the limit can be raised.
+
 ## Left for later
 
 - One failed group of 20 marks every share in that market as not responding (src/feeds/yahoo.ts many() uses Promise.all); matters only past 20 followed shares in one market.

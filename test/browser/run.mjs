@@ -139,6 +139,15 @@ async function states(){
     ok('one point: the note says the line is missing, not when prices start',/Dubai’s line is missing from the free feed\./.test(await text('.note.under'))&&!/No Dubai prices before/.test(await text('.note.under')),await text('.note.under'));
     // a session missing before
     set(q('FADGI.FGI',{since:'2026-12-15'}));await go('#/markets/Abu%20Dhabi');ok('a change across a gap says since when',/since Tuesday/.test(await text('#mk-d')),await text('#mk-d'));
+    ok('a change across a gap: the heading says than on which day',/^Abu Dhabi closed [\d.]+% lower than on Tuesday\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    set(l=>{l.now=Date.parse('2026-12-17T08:00Z');l.quotes['FADGI.FGI'].since='2026-12-15'});await go('#/markets/Abu%20Dhabi');
+    ok('a change across a gap while open: the heading names the close it runs from',/^Abu Dhabi is down [\d.]+% since Tuesday’s close\.$/.test(await text('#view h1')??''),await text('#view h1'));
+    set(l=>{l.now=Date.parse('2026-12-17T08:00Z');Object.assign(l.quotes['FADGI.FGI'],{since:'2026-12-15',pct:0.01})});await go('#/markets/Abu%20Dhabi');
+    ok('flat across a gap while open: the heading does not say today',await text('#view h1')==='Abu Dhabi is level with Tuesday’s close.',await text('#view h1'));
+    // the US close comes in after midnight in Doha: the date and the minute are both Doha's
+    set(l=>{l.now=Date.parse('2026-12-18T02:00Z');const r=l.sources.find(r=>/^USA/.test(r.what));r.asOf=Date.parse('2026-12-17T22:15:59Z')});await go('#/sources');
+    const us=await J(`return[...document.querySelectorAll('#view tbody tr')].find(r=>/^USA/.test(r.textContent.trim()))?.textContent??''`);
+    ok('Sources: a price read after midnight in Doha carries that date',/18 Dec, 01:15/.test(us)&&!/17 Dec, 01:15/.test(us),us.replace(/\s+/g,' ').slice(0,140));
     // property late, Abu Dhabi shares
     set(l=>Object.assign(l.sources.find(r=>r.what==='Dubai homes'),{state:'late',note:'Overdue'}));await go('#/sources');ok('property late: Overdue in Sources',/November 2026\. Overdue/.test(await row('Dubai homes')),await row('Dubai homes'));
     ok('Abu Dhabi shares wait for the sign-up',/Waiting for the free exchange sign-up/.test(await row('Abu Dhabi shares')),await row('Abu Dhabi shares'));
