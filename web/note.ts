@@ -41,6 +41,7 @@ export function note(q: Priced, today: string): string | null {
   if (q.state === 'ok') return PLAIN_OK[q.reason] ?? null;
   if (q.state === 'checking') return `${held(q.reason)}. This is the last confirmed price.`;
   if (q.state === 'wrong') return `A newer price could not be confirmed. This one is from ${from(q, today)}.`;
+  if (q.session == null) return 'No price yet.';
   if (q.reason === 'No new price yet') return `No new price yet. This is the close of ${long(q.session)}.`;
   if (q.reason === 'It has not traded yet in this session') return `No trades yet today. This price is from ${from(q, today)}.`;
   if (q.reason.startsWith('The newest price is from')) return `No newer price yet. This one is from ${from(q, today)}.`;
@@ -51,6 +52,7 @@ export function note(q: Priced, today: string): string | null {
 export function tag(q: Priced, today: string): string | null {
   if (q.state === 'ok') return PLAIN_OK[q.reason] ? 'unusual move' : null;
   if (q.state === 'checking') return 'checking';
+  if (q.session == null) return null;
   const date = q.asOf == null ? q.session : dohaDate(q.asOf);
   return date === today && q.asOf != null ? `from ${clock(q.asOf)}` : `from ${dayWord(date, today)}`;
 }

@@ -77,6 +77,14 @@ describe('what the data is missing', () => {
     b.shares.push({ ...b.shares[0], symbol: 'NEW.QA', code: 'NEW' });
     expect(toView(b, l).missing).toEqual(['NEW.QA']);
   });
+  test('an index with no price at all is kept with none, so its market still has its index', () => {
+    const b = structuredClone(base), l = structuredClone(live);
+    for (const s of ['^NSEI', '^BSESN']) { delete b.history[s]; delete l.quotes[s]; }
+    const v2 = toView(b, l), india = v2.idx.filter(i => i.m === 'India');
+    expect(india.map(i => [i.n, i.p, i.d, i.v, i.session, i.h])).toEqual([['NIFTY 50', null, null, null, null, null], ['Sensex', null, null, null, null, null]]);
+    expect(india[0].day.t).toEqual([]);
+    expect(v2.missing).toEqual(['^NSEI', '^BSESN']);
+  });
   test('a share with closes but no price today shows its last close, marked', () => {
     const l = structuredClone(live);
     delete l.quotes['QNBK.QA'];

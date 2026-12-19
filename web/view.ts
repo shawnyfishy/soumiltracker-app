@@ -24,7 +24,9 @@ type Price = {
   /** Today's line, in Doha hours of the session's own day. */
   day: Day;
 };
-export type IndexView = Price & { k: string; n: string; h: { d: string[]; v: number[] } | null };
+/** An index before its first price: launch day, or a Gulf index Yahoo has no closes for yet. */
+type NoPrice = Omit<Price, 'p' | 'session'> & { p: null; session: null };
+export type IndexView = (Price | NoPrice) & { k: string; n: string; h: { d: string[]; v: number[] } | null };
 export type ShareView = Price & { s: string; n: string; f: string; c: string; q: number | null; a: number | null; h: (number | null)[] };
 export type View = {
   /** The moment, and the same moment in hours since midnight in Doha. */
@@ -60,7 +62,9 @@ function price(i: Instrument, q: LiveQuote | undefined, closes: [string, number]
 export function toView(b: Base, l: Live): View {
   const today = dohaDate(l.now), missing: string[] = [];
   const closes = (s: string) => b.history[s] ?? [];
-  const priced = b.shares.map(i => ({ i, x: price(i, l.quotes[i.symbol], closes(i.symbol)) })).filter(({ i, x }) => x || !missing.push(i.symbol));
+  // A share with no price is left out. An index stays, with none, because every screen names its market's index.
+  const priced = b.shares.map(i => ({ i, x: price(i, l.quotes[i.symbol], closes(i.symbol)) }))
+    .filter(({ i, x }) => x || (missing.push(i.symbol), i.kind === 'index'));
 
   // Each market's trading days are the days any of its shares has a close, plus the day of its newest price.
   const cal: Partial<Record<Market, string[]>> = {};
@@ -76,10 +80,12 @@ export function toView(b: Base, l: Live): View {
   const idx: IndexView[] = [], shares: ShareView[] = [];
   for (const { i, x } of priced) {
     const own = new Map(closes(i.symbol));
-    if (x!.asOf !== null) own.set(x!.session, x!.p);
+    if (x && x.asOf !== null) own.set(x.session, x.p);
     if (i.kind === 'index') {
-      const days = [...own.keys()].sort();
-      idx.push({ ...x!, k: i.code, n: i.name, h: closes(i.symbol).length > 5 ? { d: days, v: days.map(d => own.get(d)!) } : null });
+      const days = [...own.keys()].sort(), none: NoPrice = {
+        id: i.symbol, m: i.market, p: null, v: null, d: null, since: null, session: null, asOf: null, state: 'late', reason: 'No price yet', day: EMPTY,
+      };
+      idx.push({ ...(x ?? none), k: i.code, n: i.name, h: closes(i.symbol).length > 5 ? { d: days, v: days.map(d => own.get(d)!) } : null });
     } else {
       shares.push({
         ...x!, s: i.code, n: i.name, f: i.fullName, c: i.currency, q: l.quotes[i.symbol]?.volume ?? null, a: b.usual[i.symbol] ?? null,

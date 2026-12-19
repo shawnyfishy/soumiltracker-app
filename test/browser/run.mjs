@@ -222,6 +222,18 @@ async function states(){
     for(const[w0,h]of[[320,640],[390,844],[768,1024],[1280,800],[1920,1080]]){await size(w0,h);set(q('QNBK.QA',HELD));await go('#/today');
       await click('#stars [data-open="QNBK.QA"]');await zz(400);const a=await J(`const n=document.querySelector('#sheet .cond');if(!n)return 'no note';const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth?'':'outside '+Math.round(r.left)+'..'+Math.round(r.right)`);ok(w0+'px: the held note fits',a==='',a);await key('Escape');await zz(300);
       await offline();const o=await J(`const n=document.querySelector('#off');const r=n.getBoundingClientRect();return !n.hidden&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth?'':'outside'`);ok(w0+'px: the offline notice fits',o==='',o)}
+    // launch day: an index can have no price at all yet (no close, no price today), as the Gulf ones can for a day
+    const NONE=['^GNRI.QA','DFMGI.AE','FADGI.FGI','^NSEI','^BSESN'];await size(1280,800);
+    set(l=>{for(const s of NONE)delete l.quotes[s]},b=>{for(const s of NONE)delete b.history[s]});await go('#/today',1600);
+    const lanes=await J(`return [...document.querySelectorAll('#day .lane')].map(l=>l.querySelector('small').textContent).join(', ')`);
+    ok('launch day, no index price yet: Today still names every market\'s index',lanes==='NIFTY 50, DFM General, ADX General, QE Index, S&P 500',lanes);
+    ok('launch day: Today is not called offline',await J(`return document.querySelector('#off').hidden&&!!document.querySelector('.dayhead')`),await text('#off'));
+    for(const m of['India','Qatar']){await go('#/markets/'+encodeURIComponent(m));
+      ok(`launch day: ${m} says it has no change yet, with a dash for the price`,await text('#mkt h1')===`${m} has no change to show yet.`&&await text('#mk-p .sr')==='–',await text('#mkt h1')+' | '+await text('#mk-p .sr'))}
+    await key('/',{text:'/'});await zz(300);await C('Input.insertText',{text:'nifty'});await zz(600);
+    ok('launch day: search still finds a market by its index',/India/.test(await text('#hits')),await text('#hits'));await key('Escape');
+    for(const h of['#/today','#/markets/India','#/shares','#/property/India']){await go(h);const t=await J(`return document.body.innerText`);
+      ok(`launch day: no NaN or undefined on ${h}`,!/NaN|undefined/.test(t),t.match(/.{0,40}(NaN|undefined).{0,20}/)?.[0])}
   }finally{rule=null;await C('Fetch.disable');await C('Emulation.setEmulatedMedia',{features:[]});
   }
 }

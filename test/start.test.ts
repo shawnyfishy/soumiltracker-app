@@ -8,7 +8,7 @@ import { INDEXES, START } from '../src/list.ts';
 import type { Deps } from '../src/prices.ts';
 import { parseAbuDhabi, parseIndia } from '../src/property/manual.ts';
 import { start, type Homes } from '../src/start.ts';
-import { blob, follow, followed, putBlob, unfollow } from '../src/store.ts';
+import { blob, follow, followed, putBlob, rates, unfollow } from '../src/store.ts';
 import { emptyDb } from './db.ts';
 import { fakeYahoo, type Fake } from './yahoo-fake.ts';
 
@@ -171,5 +171,34 @@ describe('a year of closes for shares that have none', () => {
     const { dailyJob } = await import('../src/jobs.ts');
     await dailyJob(d);
     expect(await loaded()).toBe(6);
+  });
+});
+
+describe('a rupee rate before the first daily job', () => {
+  const visit = () => api(new Request('http://localhost/api/live'), d);
+  test('the first visit gets one', async () => {
+    await followSix();
+    expect((await rates(db)).INR).toBeUndefined();
+    await visit();
+    expect((await rates(db)).INR?.rate).toBeGreaterThan(0);
+  });
+  test('when Yahoo does not answer, it is asked again an hour later, not on every visit', async () => {
+    await followSix();
+    y.edit(/INR/, 503);
+    await visit();
+    y.reset();
+    await visit();
+    expect(y.urls.some(u => u.includes('INR'))).toBe(false);
+    time += HOUR;
+    await visit();
+    expect((await rates(db)).INR?.rate).toBeGreaterThan(0);
+  });
+  test('once there is one, visits leave it to the daily job', async () => {
+    await followSix();
+    await visit();
+    y.reset();
+    time += 2 * DAY;
+    await visit();
+    expect(y.urls.some(u => u.includes('INR'))).toBe(false);
   });
 });

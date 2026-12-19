@@ -12,6 +12,11 @@ describe('the words beside a price', () => {
     expect(note(q({}), TODAY)).toBeNull();
     expect(tag(q({}), TODAY)).toBeNull();
   });
+  test('an index with no price at all yet says so, and names no date', () => {
+    const x = q({ state: 'late', reason: 'No price yet', session: null, asOf: null, d: null } as any);
+    expect(note(x, TODAY)).toBe('No price yet.');
+    expect(tag(x, TODAY)).toBeNull();
+  });
   test('prices that could not be updated: the last good price and its date, with no source named', () => {
     const x = q({ state: 'late', reason: 'Yahoo Finance is not responding' });
     expect(note(x, TODAY)).toBe('Prices could not be updated. This price is from Thursday 17 December, 13:15.');

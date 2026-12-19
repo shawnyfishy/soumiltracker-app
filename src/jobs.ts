@@ -68,6 +68,15 @@ export async function fillHistory(d: Deps, most: number): Promise<boolean> {
   return due.length > most;
 }
 
+/**
+ * Gets the rupee rate on a visit when none is saved: on launch day the daily job has not run yet, and without
+ * the rate every rupee figure in riyals would be missing. Asked at most once an hour while Yahoo does not answer.
+ */
+export async function fillRate(d: Deps): Promise<void> {
+  if (d.frozen || (await rates(d.db)).INR) return;
+  if (await claim(d.db, 'rate', HOUR, d.now())) await rupee(d);
+}
+
 async function rupee({ db, fetch, now }: Deps): Promise<void> {
   const date = new Date(now()).toISOString().slice(0, 10);
   await saveRates(db, [{ currency: 'USD', date, rate: QAR_PER_USD }, { currency: 'AED', date, rate: QAR_PER_USD / AED_PER_USD }]);
