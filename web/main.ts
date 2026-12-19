@@ -14,7 +14,7 @@ import type { Base, Live } from '../src/api.ts';
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-star],[data-cmp],[data-find],[data-go],[data-open],#shut,#opener');if(!b)return;const d=b.dataset;
   if(b.id==='shut')shut();else if(b.id==='opener')search();else if(d.star)toggleStar(d.star);else if(d.cmp)toggleCmp(d.cmp);else if(d.find)search(d.find);else if(d.go)location.hash=d.go;else if(d.open&&!find.open)openSheet(d.open)});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&shown&&!find.open)shut();else if((e.key==='/'&&!/INPUT/.test(e.target.tagName)||e.key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey))&&!find.open){e.preventDefault();search()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&shown&&!find.open)shut();else if((e.key==='/'&&!/INPUT/.test(e.target.tagName)||e.key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey))&&!find.open&&!locked){e.preventDefault();search()}});
 
 setInterval(beat,1000);
 
@@ -23,8 +23,9 @@ const tabs=$$('#tabs a'),lens=spring({x:0,w:80},a=>{const l=$('#tabs .lens');l.s
 const tab=now=>{const a=tabs.find(a=>a.hasAttribute('aria-current'));if(a)lens.go({x:a.offsetLeft,w:a.offsetWidth},now)};
 
 /* router */
-const VIEWS={today:Today,markets:Markets,shares:Shares,property:Property},main=$('#view');let view=null,turn=0;
+const VIEWS={today:Today,markets:Markets,shares:Shares,property:Property},main=$('#view');let view=null,turn=0,locked=false;
 function route(){
+  if(locked)return;
   const[,n='today',arg='']=(location.hash||'#/today').split('/'),name=VIEWS[n]?n:'today',v=VIEWS[name],a=decodeURIComponent(arg),first=!view;if(shown)shut();
     tabs.forEach(t=>t.getAttribute('href')==='#/'+name?t.setAttribute('aria-current','page'):t.removeAttribute('aria-current'));tab(first);
   const my=++turn,put=()=>{if(my!==turn)return;view?.leave?.();forget();view=v;main.innerHTML=v.html(a);main.classList.remove('out');scrollTo(0,0);v.mount(a);reveal();beat();document.title=({today:'Today',markets:'Markets',shares:'Shares',property:'Property'})[name]+' | Soumil';if(!first)main.focus({preventScroll:true})};
@@ -32,9 +33,9 @@ function route(){
 }
 addEventListener('hashchange',route);let rz,wide=innerWidth;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{tab(true);if(innerWidth!==wide){wide=innerWidth;view?.size?.();sheetChart();slide.go({p:shown?1:0},true)}},120)});
 /* ================= DATA ================= */
-// Prices come from our own Worker only. The Worker reads each market at most every five minutes, so the page
-// asks every five minutes while it is shown, at once when the Worker says more markets are due, when a market
-// opens or closes, and as soon as the page is shown again.
+// Prices come from the app's own server only. It reads each market at most every five minutes, so the page
+// asks every five minutes while it is shown, at once when the server says more is due, when a market opens
+// or closes, and as soon as the page is shown again.
 const EVERY=5*60_000,off=$('#off'),checked=()=>LIVE?Math.max(0,...Object.values(LIVE.quotes).map(q=>q.fetchedAt)):0;
 
 // New prices redraw the screen in place, except while Soumil is typing, dragging, searching or reading a detail.
@@ -53,14 +54,28 @@ hooks.due=()=>{if(!due)due=setTimeout(()=>{due=0;pull(true)},1500)};
 hooks.refresh=()=>pull(true);
 hooks.left=id=>{if(shown===id)shut()};
 
-const get=async(u:string):Promise<any>=>{const r=await fetch(u,{headers:{accept:'application/json'}});if(!r.ok)throw new Error(r.status===403?'This page is private.':'The prices could not load. Try again in a minute.');return r.json()};
+class SignIn extends Error {}
+const get=async(u:string):Promise<any>=>{const r=await fetch(u,{headers:{accept:'application/json'}});if(r.status===401)throw new SignIn();if(!r.ok)throw new Error(r.status===403?'This page is private.':'The prices could not load. Try again in a minute.');return r.json()};
 let seen='',timer=0;
-// A failed request means offline, or a login that has run out: Cloudflare then sends every request to its
-// login page on another address, which the browser refuses. Asking again without following tells them apart.
-async function unreachable(){
-  try{const r=await fetch('/api/live',{redirect:'manual',cache:'no-store',headers:{accept:'application/json'}});
-    if(r.type==='opaqueredirect'||r.status===401||r.status===403)return'Your login has expired. Reload the page to sign in again.'}catch{/* offline */}
-  const f=checked();return f?offline(f,TODAY):'You are offline.';
+
+/* The password, asked for on the first visit and again whenever the sign-in has run out. Nothing else is shown
+   or reachable until the server says yes, then the page loads where Soumil was. */
+function lock(){
+  if(locked)return;locked=true;clearTimeout(timer);if(shown)shut();if(find.open)find.close();
+  view?.leave?.();forget();view=null;off.hidden=true;document.body.classList.add('locked');document.title='Soumil';
+  main.innerHTML=`<form class="lock" id="lock"><h1 class="bi">Enter your password.</h1>
+    <label class="field bi" style="--i:1"><span class="sr">Password</span><input id="pw" type="password" autocomplete="current-password" required></label>
+    <button class="pill sm bi" style="--i:2">Open</button><p class="said" id="said" role="alert"></p></form>`;
+  const form=$('#lock'),pw=$('#pw'),said=$('#said'),go=$('#lock button');pw.focus();
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();if(go.disabled)return;go.disabled=true;said.textContent='';
+    try{
+      const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:pw.value})});
+      if(r.ok){locked=false;document.body.classList.remove('locked');main.innerHTML='';pull(true);return}
+      said.textContent=(await r.json().catch(()=>null))?.error??'That did not work. Try again in a minute.';pw.select();
+    }catch{said.textContent='You are offline. Try again when you are back online.'}
+    go.disabled=false;
+  });
 }
 async function pull(force=false){
   clearTimeout(timer);
@@ -71,11 +86,12 @@ async function pull(force=false){
     if(!view)route();else if(sig!==seen||force)redraw();
     seen=sig;timer=setTimeout(pull,l.more?1500:EVERY);
   }catch(e){
+    if(e instanceof SignIn)return lock();
     // The page keeps what it last loaded and says how old it is.
     if(!view)main.innerHTML=`<h1 class="bi">${esc(e.message)}</h1>`;
-    else{off.textContent=e instanceof TypeError?await unreachable():e.message;off.hidden=false}
+    else{const f=checked();off.textContent=e instanceof TypeError?f?offline(f,TODAY):'You are offline.':e.message;off.hidden=false}
     timer=setTimeout(pull,60000);
   }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!locked)pull()});
 pull();document.fonts?.ready.then(()=>{tab(true);view?.size?.()});

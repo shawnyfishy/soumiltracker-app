@@ -3,6 +3,7 @@
 //   npm run dev                                                  builds, then serves .data/local.db on port 4321
 //   node scripts/serve.ts --port 8791 --db .data/mockup.db --freeze 2026-12-17T16:18:00Z
 //   add --locked to ask for the password as the real app does (PASSWORD and SECRET must be set)
+//   add --offline to refuse every request to another site, so a check never reaches the internet
 // It answers only this PC (127.0.0.1), and only there does LOCAL=1 skip the password.
 import { createClient } from '@libsql/client';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -25,6 +26,7 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml',
 };
 
+if (args.includes('--offline')) globalThis.fetch = async () => { throw new TypeError('Offline: this server asks no other site.'); };
 mkdirSync(dirname(resolve(file)), { recursive: true });
 const env = {
   ...process.env, DB: fromClient(createClient({ url: 'file:' + file })),

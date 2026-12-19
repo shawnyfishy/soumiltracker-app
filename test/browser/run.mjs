@@ -1,25 +1,28 @@
 // The mockup's browser checks, run against the real app with the mockup's prices and a fixed clock.
-// It builds the pages, fills .wrangler/mockup, starts the app on port 8791, drives headless Chrome over
-// its debugging port, and stops everything it started.
+// It builds the pages, fills .data/mockup.db, starts the app on port 8791, and a copy that asks for the
+// password on 8792, drives headless Chrome over its debugging port, and stops everything it started.
 //   npm run test:browser              everything
-//   node test/browser/run.mjs d       only the desktop checks (w: only the widths, s: only the states)
-//   BASE=http://localhost:8791 ...    use a server that is already running
+//   node test/browser/run.mjs d       only the desktop checks (w: the widths, s: the states, p: the password)
+//   BASE=http://localhost:8791 ...    use a server that is already running (LOCKED=... for the password one)
 import { execSync, spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const only=process.argv[2],PORT=8791,FREEZE='2026-12-17T16:18:00Z';
+const only=process.argv[2],PORT=8791,FREEZE='2026-12-17T16:18:00Z',PASSWORD='browser-check-password',SECRET='browser-check-secret-browser-check-secret';
 const zz=ms=>new Promise(r=>setTimeout(r,ms)),mine=[],away=[];
 const stop=x=>{try{process.platform==='win32'?execSync(`taskkill /pid ${x.pid} /T /F`,{stdio:'ignore'}):x.kill()}catch{}};
-let BASE=process.env.BASE;
+let BASE=process.env.BASE,LOCKED=process.env.LOCKED;
 if(!BASE){
-  execSync('node scripts/build.mjs',{stdio:'inherit'});execSync('node scripts/seed.mjs',{stdio:'inherit'});
-  BASE=`http://localhost:${PORT}`;
-  if(await fetch(BASE+'/').then(()=>true,()=>false))throw new Error(`Port ${PORT} is already in use. Stop that server first, or set BASE to use it.`);
-  mine.push(spawn('npx',['wrangler','dev','--port',String(PORT),'--persist-to','.wrangler/mockup','--var','FREEZE:'+FREEZE,'--var','LOCAL:1'],{stdio:'ignore',shell:true}));
-  let up=false;for(let i=0;i<120&&!up;i++){await zz(500);up=await fetch(BASE+'/api/live').then(r=>r.ok).catch(()=>false)}
-  if(!up){for(const x of mine)stop(x);throw new Error('The app did not start on port '+PORT)}
+  execSync('node scripts/build.mjs',{stdio:'inherit'});execSync('node scripts/seed.mjs',{stdio:'inherit'});copyFileSync('.data/mockup.db','.data/locked.db');
+  BASE=`http://localhost:${PORT}`;LOCKED=`http://localhost:${PORT+1}`;
+  for(const b of[BASE,LOCKED])if(await fetch(b+'/').then(()=>true,()=>false))throw new Error(`${b} is already in use. Stop that server first, or set BASE to use it.`);
+  const serve=(port,db,more,env={})=>spawn(process.execPath,['scripts/serve.ts','--port',String(port),'--db',db,...more],{stdio:'ignore',env:{...process.env,...env}});
+  mine.push(serve(PORT,'.data/mockup.db',['--freeze',FREEZE]));
+  // The copy that asks for the password has no fixed clock, so it is kept from asking any other site.
+  mine.push(serve(PORT+1,'.data/locked.db',['--locked','--offline'],{PASSWORD,SECRET}));
+  let up=false;for(let i=0;i<120&&!up;i++){await zz(500);up=await fetch(BASE+'/api/live').then(r=>r.ok).catch(()=>false)&&await fetch(LOCKED+'/').then(r=>r.ok).catch(()=>false)}
+  if(!up){for(const x of mine)stop(x);throw new Error('The app did not start on ports '+PORT+' and '+(PORT+1))}
 }
 const chrome='C:/Program Files/Google/Chrome/Application/chrome.exe',port=9391;
 const chromeProc=spawn(chrome,['--headless=new','--remote-debugging-port='+port,'--user-data-dir='+mkdtempSync(join(tmpdir(),'soumil-chrome-')),'--no-first-run','about:blank'],{stdio:'ignore'});
@@ -27,7 +30,7 @@ let t;for(let i=0;i<40&&!t;i++){await zz(250);t=await fetch(`http://127.0.0.1:${
 const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const w={},errs=[];ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id)w[d.id]?.(d.result||d.error);if(d.method==='Runtime.exceptionThrown')errs.push(d.params.exceptionDetails.exception?.description||d.params.exceptionDetails.text);if(d.method==='Network.responseReceived'&&d.params.response.status>=400)errs.push(d.params.response.status+' '+d.params.response.url);
   if(d.method==='Runtime.consoleAPICalled'&&d.params.type==='error')errs.push('console: '+d.params.args.map(a=>a.value??a.description).join(' '));
   if(d.method==='Log.entryAdded'&&d.params.entry.level==='error')errs.push('log: '+d.params.entry.text);
-  if(d.method==='Network.requestWillBeSent'){const u=d.params.request.url;if(!u.startsWith(BASE)&&!u.startsWith('data:'))away.push(u)}};
+  if(d.method==='Network.requestWillBeSent'){const u=d.params.request.url;if(!u.startsWith(BASE)&&!(LOCKED&&u.startsWith(LOCKED))&&!u.startsWith('data:'))away.push(u)}};
 const C=(method,params={})=>new Promise(r=>{w[++id]=r;ws.send(JSON.stringify({id,method,params}))});
 const J=async e=>{const r=await C('Runtime.evaluate',{expression:`(async()=>{${e}})()`,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)errs.push('eval: '+e.slice(0,80)+' -> '+(r.exceptionDetails.exception?.description||''));return r.result?.value};
 await C('Runtime.enable');await C('Page.enable');await C('Network.enable');await C('Log.enable');
@@ -103,11 +106,11 @@ let rule=null;
 ws.addEventListener('message',m=>{const d=JSON.parse(m.data);if(d.method==='Fetch.requestPaused')paused(d.params)});
 async function paused(p){const r=p.request,u=new URL(r.url);let x=null;try{x=rule?await rule(u.pathname+u.search,r.method,r.postData):null}catch(e){errs.push('rule: '+e.message)}
   if(x==='fail')return C('Fetch.failRequest',{requestId:p.requestId,errorReason:'InternetDisconnected'});
-  if(x)return C('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:x.status||200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'},...(x.headers??[])],body:Buffer.from(JSON.stringify(x.body??{})).toString('base64')});
+  if(x)return C('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:x.status||200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'},...(x.headers??[])],body:x.status===204?'':Buffer.from(JSON.stringify(x.body??{})).toString('base64')});
   return C('Fetch.continueRequest',{requestId:p.requestId})}
 async function states(){
   const real=async p=>(await fetch(BASE+p)).json(),L0=await real('/api/live'),B0=await real('/api/base');
-  let extra=false,starList=null,baseF=null;const LOGIN=`http://127.0.0.1:${PORT}/cdn-cgi/access/login`;const ARMX={symbol:'ARMX.AE',code:'ARMX',name:'Aramex',fullName:'Aramex PJSC',market:'Dubai',currency:'AED',kind:'share',position:99};
+  let extra=false,starList=null,baseF=null;const ARMX={symbol:'ARMX.AE',code:'ARMX',name:'Aramex',fullName:'Aramex PJSC',market:'Dubai',currency:'AED',kind:'share',position:99};
   const base=()=>{const b=structuredClone(B0);if(extra){b.shares.push(ARMX);b.history['ARMX.AE']=b.history['EMAAR.AE'].map(([d,c])=>[d,+(c/6).toFixed(2)])}baseF?.(b);return b};
   const live=f=>{const l=structuredClone(L0);if(starList)l.stars=starList;if(extra)l.quotes['ARMX.AE']={...l.quotes['EMAAR.AE'],symbol:'ARMX.AE',price:2.41};f?.(l);return l};
   const set=(f,g=null)=>{baseF=g;rule=async(p,m,body)=>{
@@ -172,10 +175,16 @@ async function states(){
     // our own server out of reach
     set();await go('#/today');await offline();ok('offline: the page stays and says so',/^You are offline\. Prices from \d\d:\d\d\.$/.test(await text('#off'))&&!!await text('h1'),await text('#off'));
     set();await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(900);ok('back online: the notice goes',await J(`return document.querySelector('#off').hidden`));
-    // an expired login: Cloudflare sends every request to its login page, on another address
-    set();await go('#/today');rule=async p=>p.startsWith('/api/')?{status:302,headers:[{name:'Location',value:LOGIN}]}:null;
+    // the sign-in running out while the page is open: the next poll gets 401
+    set();await go('#/today');await click('#stars [data-open="QNBK.QA"]');await zz(400);rule=async p=>p.startsWith('/api/')?{status:401,body:{error:'Sign in first.'}}:null;
     await J(`document.dispatchEvent(new Event('visibilitychange'))`);await zz(900);
-    ok('login expired: the page says to reload, not offline',await text('#off')==='Your login has expired. Reload the page to sign in again.',await text('#off'));
+    ok('signed out while open: the page asks for the password',await J(`return !!document.querySelector('#pw')&&document.querySelector('#sheet').inert&&document.querySelector('#off').hidden`),await text('#view'));
+    ok('signed out while open: nothing internal on screen',!await leak(),await leak());
+    rule=async(p,m)=>p==='/api/login'&&m==='POST'?{status:429,body:{error:'Too many tries. Try again in an hour.'}}:null;
+    await click('#pw');await C('Input.insertText',{text:'anything at all'});await key('Enter',{text:'\r'});await zz(700);
+    ok('too many tries: the screen says so',await text('#said')==='Too many tries. Try again in an hour.',await text('#said'));
+    set();const back=rule;rule=async(p,m,b)=>p==='/api/login'&&m==='POST'?{status:204}:back(p,m,b);
+    await click('.lock button');await zz(1500);ok('signed in again: the page comes back where it was',await J(`return !document.querySelector('#pw')&&!!document.querySelector('.dayhead')`),await text('#view h1'));
     // the property figures not loaded yet, as on launch day
     set(null,b=>{b.property.dubai=null;b.property.india=null;b.property.abuDhabi=null});
     for(const p of ['Dubai','India','Abu Dhabi']){await go('#/property/'+encodeURIComponent(p));const h=await text('#view h1');ok(`no ${p} property figures: the page says so`,h===`${p} home prices are not loaded yet.`,h);ok(`no ${p} property figures: nothing internal on screen`,!await leak(),await leak())}
@@ -214,12 +223,30 @@ async function states(){
       await click('#stars [data-open="QNBK.QA"]');await zz(400);const a=await J(`const n=document.querySelector('#sheet .cond');if(!n)return 'no note';const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth?'':'outside '+Math.round(r.left)+'..'+Math.round(r.right)`);ok(w0+'px: the held note fits',a==='',a);await key('Escape');await zz(300);
       await offline();const o=await J(`const n=document.querySelector('#off');const r=n.getBoundingClientRect();return !n.hidden&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth?'':'outside'`);ok(w0+'px: the offline notice fits',o==='',o)}
   }finally{rule=null;await C('Fetch.disable');await C('Emulation.setEmulatedMedia',{features:[]});
-    // Chrome reports the refused and failed requests made on purpose above.
-    for(let i=errs.length-1;i>=0;i--)if(/ERR_INTERNET_DISCONNECTED|status of 409|^409 \S+\/api\/shares$/.test(errs[i])||errs[i].includes('/cdn-cgi/access/login'))errs.splice(i,1);
-    // The pretend login page above is on another address, as Cloudflare's is.
-    for(let i=away.length-1;i>=0;i--)if(away[i].startsWith(LOGIN))away.splice(i,1)}
+  }
 }
-try{if(!only||only==='d')await desk();if(!only||only==='w')await widths();if(!only||only==='s')await states();
+// The real password screen, on the copy that asks for it.
+async function password(){
+  const pw=async t=>{await J(`const p=document.querySelector('#pw');p.value='';p.focus()`);await C('Input.insertText',{text:t});await key('Enter',{text:'\r'})};
+  const seen=sel=>J(`const e=document.querySelector(${JSON.stringify(sel)});return !!e&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>0`);
+  await size(1280,800);await C('Network.clearBrowserCookies');await C('Page.navigate',{url:LOCKED+'/#/today'});await zz(1200);
+  ok('first visit asks for the password',await J(`return document.activeElement?.id==='pw'&&document.querySelector('#pw').type==='password'`),await J(`return document.querySelector('#view').textContent`));
+  ok('the password screen: nothing internal on screen',!await leak(),await leak());
+  ok('the sections and search wait for the password',!await seen('#tabs a')&&!await seen('#opener'));
+  await key('/',{text:'/'});await zz(300);ok('the search key does nothing before the password',!await J(`return document.querySelector('#find').open`));
+  await J(`location.hash='#/shares'`);await zz(500);ok('a section link does nothing before the password',await J(`return !!document.querySelector('#pw')`));
+  await pw('not the password');await zz(800);ok('a wrong password says so',await J(`return document.querySelector('#said').textContent`)==='That password is not right.',await J(`return document.querySelector('#said').textContent`));
+  await pw(PASSWORD);await zz(1600);ok('the right password opens the app',await J(`return !document.querySelector('#pw')&&document.title`)==='Shares | Soumil',await J(`return document.title+' '+document.querySelector('#view h1')?.textContent`));
+  ok('the sections and search show once signed in',await seen('#tabs a')&&await seen('#opener'));
+  const c=(await C('Network.getCookies',{urls:[LOCKED]})).cookies.find(x=>x.name==='s'),days=c?Math.round((c.expires*1000-Date.now())/86400000):0;
+  ok('the sign-in is a private cookie for 180 days',!!c&&c.httpOnly&&c.secure&&c.sameSite==='Strict'&&c.path==='/'&&days===180,c?`${c.httpOnly} ${c.secure} ${c.sameSite} ${days} days`:'no cookie');
+  await C('Page.navigate',{url:LOCKED+'/?again#/today'});await zz(1200);ok('a reload stays signed in',await J(`return !document.querySelector('#pw')&&!!document.querySelector('.dayhead')`));
+  for(const[w0,h]of[[320,640],[390,844],[768,1024],[1440,900]]){await size(w0,h);await C('Network.clearBrowserCookies');await C('Page.navigate',{url:`${LOCKED}/?p${w0}#/today`});await zz(900);
+    const r=await J(`const f=document.querySelector('.lock');if(!f)return 'no form';const b=f.getBoundingClientRect(),i=document.querySelector('#pw').getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&i.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth?'':'outside '+Math.round(b.left)+'..'+Math.round(b.right)`);ok(w0+'px: the password screen fits',r==='',r)}
+}
+try{if(!only||only==='d')await desk();if(!only||only==='w')await widths();if(!only||only==='s')await states();if(LOCKED&&(!only||only==='p'))await password();
+  // Chrome reports the refused and failed requests made on purpose above: offline, a full market, signed out.
+  for(let i=errs.length-1;i>=0;i--)if(/ERR_INTERNET_DISCONNECTED|status of (409|401|429)|^409 \S+\/api\/shares$|^(401|429) \S+\/api\/(base|live|login)$/.test(errs[i]))errs.splice(i,1);
   ok('no request leaves localhost',!away.length,away.slice(0,3).join(' '));ok('no console errors',!errs.length,errs.slice(0,3).join(' | '));
 }finally{
   console.log(`${n-bad}/${n} passed`);ws.close();stop(chromeProc);for(const x of mine)stop(x);
