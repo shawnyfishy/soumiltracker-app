@@ -39,10 +39,11 @@ function cronAllowed(req: Request, env: Env): boolean {
   return diff === 0;
 }
 
-async function runJob(req: Request, env: Env, path: string): Promise<Response> {
+async function runJob(req: Request, env: Env, path: string, homes?: Homes): Promise<Response> {
   if (!cronAllowed(req, env)) return said(401, 'Not allowed.');
   const entry = SCHEDULE.find(s => s.path === path);
   if (!entry) return said(404, 'No such job.');
+  await ready(env, homes);
   try {
     await JOBS[entry.job](deps(env));
     return Response.json({ ok: true }, { headers: PRIVATE });
@@ -64,11 +65,12 @@ function ready(env: Env, homes?: Homes): Promise<void> {
 export async function handle(raw: Request, env: Env, homes?: Homes): Promise<Response> {
   try {
     const req = await original(raw), { pathname } = new URL(req.url);
-    await ready(env, homes);
-    if (pathname.startsWith('/api/jobs/')) return await runJob(req, env, pathname);
-    if (pathname === '/api/login') return await login(req, env, env.DB, Date.now());
+    if (pathname.startsWith('/api/jobs/')) return await runJob(req, env, pathname, homes);
+    if (pathname === '/api/login') return await ready(env, homes).then(() => login(req, env, env.DB, Date.now()));
+    // Strangers are turned away before the database is touched.
     if (!sameOrigin(req)) return said(403, 'This page is private.');
     if (!(await signedIn(req, env, Date.now()))) return said(401, 'Sign in first.');
+    await ready(env, homes);
     if (pathname.startsWith('/api/')) return await api(req, deps(env, isLocal(req, env) ? env.FREEZE : undefined));
     if (pathname === '/proof') return Response.json(await proof(fetch, env.FRED_KEY), { headers: PRIVATE });
     return said(404, 'Not found.');

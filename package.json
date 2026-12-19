@@ -7,13 +7,13 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "dev": "wrangler dev --port 4321",
+    "dev": "node scripts/build.mjs && node --env-file-if-exists=.env scripts/serve.ts --port 4321 --db .data/local.db",
     "seed": "node scripts/seed.mjs",
     "test": "vitest run",
     "test:browser": "node test/browser/run.mjs",
     "import:india": "node scripts/import-property.mjs india",
     "import:abudhabi": "node scripts/import-property.mjs abuDhabi",
-    "check": "wrangler types --include-env=false && tsc --noEmit && node scripts/check-web.mjs"
+    "check": "tsc --noEmit && node scripts/check-web.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

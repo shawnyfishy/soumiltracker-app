@@ -5,3 +5,6 @@ dist
 .superpowers
 *.log
 worker-configuration.d.ts
+.vercel
+.data
+.env

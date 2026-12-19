@@ -1,4 +1,0 @@
-/*
-  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'
-  X-Robots-Tag: noindex
-  Referrer-Policy: no-referrer
