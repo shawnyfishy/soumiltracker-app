@@ -131,7 +131,7 @@ function quote(edit: Partial<QuoteRow> = {}): QuoteRow {
   };
 }
 
-/** What `quotes` gives back for a row: the line stays text, because the Worker only passes it on. */
+/** What `quotes` gives back for a row: the line stays text, because the server only passes it on. */
 const asRead = (q: QuoteRow, last: { date: string; close: number } | null = null) => ({ ...q, points: JSON.stringify(q.points), last });
 
 describe('newest prices', () => {

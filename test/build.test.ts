@@ -19,7 +19,7 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>(done => server.close(() => done())));
 
 describe('what Vercel is given', () => {
-  test('the pages, the fonts and nothing of Cloudflare', () => {
+  test('the pages and the fonts, and no file of the old host', () => {
     for (const f of ['index.html', 'app.js', 'style.css', 'fonts.css']) expect(existsSync(`${OUT}/static/${f}`), f).toBe(true);
     expect(existsSync(`${OUT}/static/_headers`)).toBe(false);
   });

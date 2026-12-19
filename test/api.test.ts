@@ -202,7 +202,7 @@ describe('the part that rarely changes', () => {
     const first = await ask('/api/base'), tag = first.headers.get('ETag')!;
     await first.text();
     expect(first.headers.get('Cache-Control')).toBe('private, no-cache');
-    for (const t of [tag, `W/${tag}`]) { // Cloudflare adds W/ when it compresses
+    for (const t of [tag, `W/${tag}`]) { // a host adds W/ when it compresses
       const again = await ask('/api/base', { headers: { 'If-None-Match': t } });
       expect([again.status, await again.text()]).toEqual([304, '']);
     }

@@ -8,7 +8,7 @@
     "noImplicitAny": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "types": ["../worker-configuration.d.ts"]
+    "types": []
   },
   "include": [".", "../src/types.ts"]
 }

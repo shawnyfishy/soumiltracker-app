@@ -37,8 +37,8 @@ describe('the words beside a price', () => {
   });
   test('a reason the page does not know is never printed', () => {
     expect(note(q({ state: 'late', reason: 'Yahoo Finance is not responding (429)' }), TODAY)).toBe('Prices could not be updated. This price is from Thursday 17 December, 13:15.');
-    expect(note(q({ state: 'checking', reason: 'Some new check in the Worker' }), TODAY)).toBe('The latest price is being confirmed. This is the last confirmed price.');
-    expect(note(q({ state: 'ok', reason: 'Some new note from the Worker' }), TODAY)).toBeNull();
+    expect(note(q({ state: 'checking', reason: 'Some new check on the server' }), TODAY)).toBe('The latest price is being confirmed. This is the last confirmed price.');
+    expect(note(q({ state: 'ok', reason: 'Some new note from the server' }), TODAY)).toBeNull();
   });
   test('no price came back for this share', () => {
     expect(note(q({ state: 'late', reason: 'Yahoo Finance sent no price' }), TODAY))

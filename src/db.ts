@@ -1,7 +1,7 @@
 import type { Client, InValue } from '@libsql/client';
 import { MIGRATIONS } from './schema.ts';
 
-// The database is Turso's SQLite. The rest of the app was written against Cloudflare's database, so this gives
+// The database is Turso's SQLite. The rest of the app was written with prepared statements and batches, so this gives
 // the same few calls: prepare, bind, run, all, first and batch. A batch is one trip and one transaction.
 
 export type Result<T = Record<string, unknown>> = { results: T[]; meta: { changes: number } };

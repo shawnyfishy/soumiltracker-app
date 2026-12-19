@@ -77,7 +77,7 @@ export async function saveQuotes(db: Db, rows: QuoteRow[]): Promise<void> {
     FROM json_each(?1)`).bind(JSON.stringify(rows)).run();
 }
 
-/** `points` stays as text, because the Worker only passes it on. `last` is the saved close before the price's own session. */
+/** `points` stays as text, because the server only passes it on. `last` is the saved close before the price's own session. */
 export type Quote = Omit<QuoteRow, 'points'> & { points: string; last: { date: string; close: number } | null };
 export async function quotes(db: Db): Promise<Quote[]> {
   const { results } = await db.prepare(`
@@ -191,7 +191,7 @@ export async function closedThrough(db: Db): Promise<Partial<Record<Market, stri
   return Object.fromEntries(results.map(r => [r.market, r.date]));
 }
 
-/** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the Worker never reads the rows. */
+/** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the server never reads the rows. */
 export async function rebuild(db: Db, m: Market): Promise<void> {
   await db.batch([db.prepare(HISTORY_SQL).bind(m), db.prepare(USUAL_SQL).bind(m)]);
 }
@@ -263,12 +263,15 @@ export async function addStartingList(db: Db, list: Instrument[]): Promise<void>
     ON CONFLICT (symbol) DO NOTHING`).bind(JSON.stringify(list)).run();
 }
 
-/** Saves figures under `key` unless the saved ones already reach as far, by their `through` date. */
+/**
+ * Saves figures under `key` unless the saved ones reach further, by their `through` date. Figures for the same
+ * period replace the saved ones when they differ, so a corrected CSV reaches the app with the next deploy.
+ */
 export async function saveNewer(db: Db, key: string, body: string): Promise<void> {
   await db.prepare(`
     INSERT INTO blobs (key, body) VALUES (?1, ?2)
     ON CONFLICT (key) DO UPDATE SET body = excluded.body, at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-    WHERE coalesce(blobs.body ->> '$.through', '') < (excluded.body ->> '$.through')`).bind(key, body).run();
+    WHERE coalesce(blobs.body ->> '$.through', '') <= (excluded.body ->> '$.through') AND blobs.body IS NOT excluded.body`).bind(key, body).run();
 }
 
 /** Followed shares and indexes with no close saved at all, and when their history was last asked for. */

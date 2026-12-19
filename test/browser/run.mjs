@@ -36,7 +36,7 @@ const J=async e=>{const r=await C('Runtime.evaluate',{expression:`(async()=>{${e
 await C('Runtime.enable');await C('Page.enable');await C('Network.enable');await C('Log.enable');
 let bad=0,n=0;const ok=(name,v,x='')=>{n++;if(!v)bad++;console.log((v?'ok   ':'FAIL ')+name+(x!==''?'  ['+x+']':''))};
 // Words that belong to us, not to Soumil: where numbers come from, how they are read, what is still being set up.
-const INSIDE=/yahoo|free (feed|history|source|sign)|sign-?up|data dubai|land department|housing bank|residex|real estate centre|placing trades|prices checked|failed our checks|\bsources?\b|launch day|first price we have|st\.? louis|\bfred\b|cloudflare|\bworker\b|exchange says|added by hand|valuations/i;
+const INSIDE=/yahoo|free (feed|history|source|sign)|sign-?up|data dubai|land department|housing bank|residex|real estate centre|placing trades|prices checked|failed our checks|\bsources?\b|launch day|first price we have|st\.? louis|\bfred\b|cloudflare|vercel|turso|\bworker\b|exchange says|added by hand|valuations/i;
 const leak=async()=>{const t=await J('return document.body.innerText+" "+document.title');const m=t?.match(INSIDE);return m?`"${m[0]}" in: ${t.slice(Math.max(0,m.index-70),m.index+70).replace(/\s+/g,' ')}`:''};
 const size=(w,h)=>C('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<768});
 const mouse=(type,x,y,b='left')=>C('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!mouse.d?'none':b,buttons:type==='mouseReleased'?0:mouse.d||type==='mousePressed'?1:0,clickCount:type==='mouseMoved'?0:1});

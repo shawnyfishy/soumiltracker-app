@@ -41,7 +41,7 @@ const json = (body: string, headers: Record<string, string> = {}, status = 200) 
   new Response(body, { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', ...headers } });
 const joined = (parts: Iterable<string>) => '{' + [...parts].map(p => p.slice(1, -1)).filter(Boolean).join(',') + '}';
 
-/** Puts saved texts side by side without reading them, which keeps a year of 65 shares inside Cloudflare's time limit. */
+/** Puts saved texts side by side without reading them, so a year of 65 shares costs almost no work per visit. */
 async function base(req: Request, { db }: Deps): Promise<Response> {
   const [shares, history, usual, property, r] = await Promise.all([followed(db), texts(db, 'history'), texts(db, 'usual'), texts(db, 'property'), rates(db)]);
   const money: Rates = { USD: r.USD?.rate ?? 3.64, AED: r.AED?.rate ?? 3.64 / 3.6725, INR: r.INR?.rate ?? null, date: r.INR?.date ?? null };

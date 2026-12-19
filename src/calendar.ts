@@ -13,7 +13,7 @@ const RULES: Record<Market, { zone: string; hours: [string, string]; rest: numbe
 };
 export const zoneOf = (m: Market) => RULES[m].zone;
 
-// Asking for the time in another zone is slow, and Cloudflare allows 10 ms a visit.
+// Asking for the time in another zone is slow, and every visit asks it many times.
 // So the clocks are made when the app starts, and each zone's distance from UTC is remembered by the hour.
 const clocks = new Map([...Object.values(RULES).map(r => r.zone), 'Europe/London'].map(zone => [zone, new Intl.DateTimeFormat('en-GB', {
   timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',

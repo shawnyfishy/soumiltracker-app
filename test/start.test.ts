@@ -63,6 +63,16 @@ describe('an empty database', () => {
     expect(await blob(db, 'property:india')).toBe(newer);
     expect(JSON.parse((await blob(db, 'property:abuDhabi'))!)).toEqual(parseAbuDhabi(HOMES.abuDhabi));
   });
+  test('a correction to the same period replaces the saved figures, and the same figures write nothing', async () => {
+    const fixed = parseIndia(HOMES.india), wrong = JSON.stringify({ ...fixed, cities: fixed.cities.slice(1) });
+    await putBlob(db, 'property:india', wrong);
+    await start(d, HOMES);
+    expect(JSON.parse((await blob(db, 'property:india'))!)).toEqual(fixed);
+    const at = await db.prepare("SELECT at FROM blobs WHERE key = 'property:india'").first<number>('at');
+    await new Promise(r => setTimeout(r, 5));
+    await start(d, HOMES);
+    expect(await db.prepare("SELECT at FROM blobs WHERE key = 'property:india'").first<number>('at')).toBe(at);
+  });
   test('the first request to the app sets it up', async () => {
     await handle(new Request('http://localhost:4321/api/live'), { DB: db, LOCAL: '1', FREEZE: '2026-12-17T16:18:00Z' }, HOMES);
     expect((await followed(db)).length).toBe(INDEXES.length + START.length);

@@ -7,7 +7,7 @@ const EVERY = 5 * 60_000;
 /** Yahoo runs about 15 minutes behind, so a price is final only this long after the close. */
 const SETTLED = 20 * 60_000;
 
-/** Reading all five markets in one visit could pass Cloudflare's 10 ms, so the page comes back for the rest. */
+/** Reading all five markets in one visit would keep the page waiting, so it comes back for the rest. */
 const PER_VISIT = 2;
 
 /**

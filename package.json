@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.19"
+    "node": "24.x"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -11,16 +11,16 @@
     "seed": "node scripts/seed.mjs",
     "test": "vitest run",
     "test:browser": "node test/browser/run.mjs",
-    "import:india": "node scripts/import-property.mjs india",
-    "import:abudhabi": "node scripts/import-property.mjs abuDhabi",
-    "check": "tsc --noEmit && node scripts/check-web.mjs"
+    "import:india": "node --env-file-if-exists=.env scripts/import-property.mjs india",
+    "import:abudhabi": "node --env-file-if-exists=.env scripts/import-property.mjs abuDhabi",
+    "check": "tsc --noEmit && node scripts/check-web.mjs",
+    "fill-gaps": "node --env-file-if-exists=.env scripts/fill-gaps.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
-    "vitest": "~4.1",
-    "wrangler": "^4.175.0"
+    "vitest": "~4.1"
   },
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.1",
