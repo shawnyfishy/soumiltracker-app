@@ -1,3 +1,4 @@
+import type { Db } from '../src/db.ts';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { closeJob, dailyJob, JOBS, loadHistory } from '../src/jobs.ts';
 import { INDEXES, START } from '../src/list.ts';
@@ -8,7 +9,7 @@ import { counted, emptyDb } from './db.ts';
 import { json } from './fixtures.ts';
 import { fakeYahoo, inSpark, type Fake } from './yahoo-fake.ts';
 
-let db: D1Database, y: Fake, time: number, d: Deps;
+let db: Db, y: Fake, time: number, d: Deps;
 const at = (s: string) => { time = Date.parse(s); };
 const find = (symbol: string) => [...START, ...INDEXES].find(i => i.symbol === symbol)!;
 const row = async (symbol: string) => (await quotes(db)).find(q => q.symbol === symbol)!;

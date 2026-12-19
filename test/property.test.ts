@@ -1,3 +1,4 @@
+import type { Db } from '../src/db.ts';
 import { beforeEach, describe, expect, test } from 'vitest';
 import * as dubai from '../src/property/dubai.ts';
 import { compare, overdue, parseAbuDhabi, parseIndia } from '../src/property/manual.ts';
@@ -80,7 +81,7 @@ describe('Dubai homes', () => {
 });
 
 describe('fetching the Dubai file', () => {
-  let db: D1Database, y: Fake, d: Deps;
+  let db: Db, y: Fake, d: Deps;
   beforeEach(async () => {
     db = await emptyDb();
     y = fakeYahoo();

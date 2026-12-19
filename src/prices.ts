@@ -1,3 +1,4 @@
+import type { Db } from './db.ts';
 import { sessionOn, zoneOf } from './calendar.ts';
 import { FeedDown, fetchChart, fetchDaily, fetchShares, type RawBar, type Reading } from './feeds/yahoo.ts';
 import { cleanBars, feedMatches, judge, LIMIT, sameAs, type Close } from './rules.ts';
@@ -5,7 +6,7 @@ import { closesBefore, conditions, followed, log, mark, rebuild, saveCloses, sav
 import type { Instrument, Market, Session } from './types.ts';
 
 export type Deps = {
-  db: D1Database; fetch: typeof fetch; now: () => number; fredKey?: string;
+  db: Db; fetch: typeof fetch; now: () => number; fredKey?: string;
   /** The clock is fixed for tests on this PC, so live prices would not match it. */
   frozen?: boolean;
 };

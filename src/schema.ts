@@ -1,3 +1,10 @@
+// The tables, one migration at a time. The app applies any it has not applied yet, the first time it runs.
+// Never edit one that has gone live: add the next.
+
+export const MIGRATIONS: { name: string; sql: string }[] = [
+  {
+    name: '0001_start',
+    sql: `
 -- Times are UTC milliseconds. Dates are the exchange's own local date, YYYY-MM-DD.
 
 CREATE TABLE shares (
@@ -74,3 +81,6 @@ CREATE TABLE claims (
   key TEXT PRIMARY KEY,
   at  INTEGER NOT NULL
 ) WITHOUT ROWID;
+`,
+  },
+];

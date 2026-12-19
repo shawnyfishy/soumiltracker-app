@@ -4,7 +4,7 @@
     "module": "es2022",
     "moduleResolution": "bundler",
     "lib": ["es2024", "dom", "dom.iterable"],
-    "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types", "vite/client"],
+    "types": ["node", "vite/client"],
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "noUnusedLocals": true,
@@ -16,5 +16,5 @@
     "isolatedModules": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "web/view.ts", "web/sentence.ts", "web/note.ts", "scripts/*.ts", "test", "worker-configuration.d.ts"]
+  "include": ["src", "web/view.ts", "web/sentence.ts", "web/note.ts", "scripts/*.ts", "test"]
 }

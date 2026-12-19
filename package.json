@@ -16,7 +16,6 @@
     "check": "wrangler types --include-env=false && tsc --noEmit && node scripts/check-web.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.12.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",

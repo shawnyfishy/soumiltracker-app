@@ -21,8 +21,8 @@ beforeAll(async () => {
   }, '2026-12-17');
   await seedFromMockup(db, D, { dubai: JSON.stringify(dubai), india: JSON.stringify(parseIndia(indiaCsv)), abuDhabi: JSON.stringify(parseAbuDhabi(abuDhabiCsv)) });
   const d = { db, fetch: (() => { throw new Error('no outside requests'); }) as unknown as typeof fetch, now: () => TAKEN, frozen: true };
-  base = await (await api(new Request('http://localhost/api/base'), d)).json<Base>();
-  live = await (await api(new Request('http://localhost/api/live'), d)).json<Live>();
+  base = await (await api(new Request('http://localhost/api/base'), d)).json() as Base;
+  live = await (await api(new Request('http://localhost/api/live'), d)).json() as Live;
   v = toView(base, live);
 });
 

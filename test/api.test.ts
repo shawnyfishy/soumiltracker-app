@@ -1,3 +1,4 @@
+import type { Db } from '../src/db.ts';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { api, type Base, type Live } from '../src/api.ts';
 import { closeJob, dailyJob, loadHistory } from '../src/jobs.ts';
@@ -9,13 +10,13 @@ import type { Market } from '../src/types.ts';
 import { counted, emptyDb } from './db.ts';
 import { fakeYahoo, inSpark, type Fake } from './yahoo-fake.ts';
 
-let db: D1Database, y: Fake, time: number, d: Deps;
+let db: Db, y: Fake, time: number, d: Deps;
 const at = (s: string) => { time = Date.parse(s); };
 const followAll = async (...markets: Market[]) => { for (const i of [...START, ...INDEXES]) if (markets.includes(i.market)) await follow(db, i); };
 const ask = (path: string, init: RequestInit & { json?: unknown } = {}) =>
   api(new Request('http://localhost' + path, { ...init, ...(init.json === undefined ? {} : { body: JSON.stringify(init.json) }) }), d);
-const live = async () => (await ask('/api/live')).json<Live>();
-const base = async () => (await ask('/api/base')).json<Base>();
+const live = async () => (await ask('/api/live')).json() as Promise<Live>;
+const base = async () => (await ask('/api/base')).json() as Promise<Base>;
 const yahoo = () => y.urls.filter(u => u.includes('yahoo')).length;
 
 beforeEach(async () => {
@@ -117,7 +118,7 @@ describe('what the page gets', () => {
   });
   test('it carries the time, the stars and 10 sources, and may not be stored', async () => {
     await setStars(db, ['QNBK.QA']);
-    const res = await ask('/api/live'), body = await res.json<Live>();
+    const res = await ask('/api/live'), body = await res.json() as Live;
     expect(body.now).toBe(time);
     expect(body.stars).toEqual(['QNBK.QA']);
     expect(body.sources.length).toBe(10);
@@ -210,7 +211,7 @@ describe('the part that rarely changes', () => {
 
 describe('finding and following shares', () => {
   beforeEach(() => at('2026-12-17T12:00Z'));
-  const find = async (q: string) => (await ask('/api/find?q=' + encodeURIComponent(q))).json<any>();
+  const find = async (q: string) => (await ask('/api/find?q=' + encodeURIComponent(q))).json() as Promise<any>;
 
   test('finds a Dubai share by name', async () => {
     expect(await find('aramex')).toEqual([{ symbol: 'ARMX.AE', code: 'ARMX', name: 'Aramex', market: 'Dubai' }]);

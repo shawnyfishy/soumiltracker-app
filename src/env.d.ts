@@ -1,7 +1,7 @@
 // Everything the Worker is given when it runs. Optional ones may be missing, and the code must cope.
 interface Env {
-  DB: D1Database;
-  ASSETS?: Fetcher;
+  DB: import('./db.ts').Db;
+  ASSETS?: { fetch(req: Request): Promise<Response> };
   /** Cloudflare Access team address, for example https://name.cloudflareaccess.com */
   TEAM?: string;
   /** Access application id the login token must be made for */

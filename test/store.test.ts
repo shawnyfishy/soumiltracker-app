@@ -1,3 +1,4 @@
+import type { Db } from '../src/db.ts';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { INDEXES, marketOf, shortName, START } from '../src/list.ts';
 import {
@@ -6,7 +7,7 @@ import {
 } from '../src/store.ts';
 import { counted, emptyDb } from './db.ts';
 
-let db: D1Database;
+let db: Db;
 beforeEach(async () => { db = await emptyDb(); });
 
 const all = async (sql: string) => (await db.prepare(sql).all<any>()).results;

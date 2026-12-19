@@ -1,24 +1,29 @@
-import { applyD1Migrations, env } from 'cloudflare:test';
+import { createClient } from '@libsql/client';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ensureTables, fromClient, type Db, type Stmt } from '../src/db.ts';
 
 const TABLES = ['shares', 'closes', 'quotes', 'rates', 'stars', 'checks', 'blobs', 'claims'];
+let shared: Db | undefined;
 
-/** An empty database with the real tables. */
-export async function emptyDb(): Promise<D1Database> {
-  const { DB, MIGRATIONS } = env as unknown as { DB: D1Database; MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
-  await applyD1Migrations(DB, MIGRATIONS);
-  await DB.batch(TABLES.map(t => DB.prepare(`DELETE FROM ${t}`)));
-  return DB;
+/** An empty database with the real tables: a SQLite file of this test file's own, emptied before each test. */
+export async function emptyDb(): Promise<Db> {
+  const db = shared ??= fromClient(createClient({ url: 'file:' + join(mkdtempSync(join(tmpdir(), 'soumil-test-')), 'test.db') }));
+  await ensureTables(db);
+  await db.batch(TABLES.map(t => db.prepare(`DELETE FROM ${t}`)));
+  return db;
 }
 
-/** Counts trips to the database the way Cloudflare's free plan does: a batch is one. */
-export function counted(db: D1Database): { db: D1Database; calls: () => number } {
+/** Counts trips to the database: a batch is one. */
+export function counted(db: Db): { db: Db; calls: () => number } {
   let n = 0;
-  const wrap = (s: D1PreparedStatement): D1PreparedStatement => new Proxy(s, {
+  const wrap = (s: Stmt): Stmt => new Proxy(s, {
     get(target, key) {
       if (key === 'real') return target;
       const v = (target as any)[key];
       if (key === 'bind') return (...a: unknown[]) => wrap(target.bind(...a));
-      if (['run', 'all', 'first', 'raw'].includes(String(key))) return (...a: unknown[]) => { n++; return v.apply(target, a); };
+      if (['run', 'all', 'first'].includes(String(key))) return (...a: unknown[]) => { n++; return v.apply(target, a); };
       return typeof v === 'function' ? v.bind(target) : v;
     },
   });

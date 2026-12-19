@@ -1,15 +1,15 @@
-import { createScheduledController, env } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import worker from '../src/index.ts';
 import { checks, rates } from '../src/store.ts';
+import type { Db } from '../src/db.ts';
 import { emptyDb } from './db.ts';
 import { fakeYahoo } from './yahoo-fake.ts';
 
-let db: D1Database;
-beforeEach(async () => { db = await emptyDb(); });
+let db: Db, env: Env;
+beforeEach(async () => { db = await emptyDb(); env = { DB: db }; });
 afterEach(() => vi.unstubAllGlobals());
 
-const run = (cron: string) => worker.scheduled(createScheduledController({ cron }), env as unknown as Env);
+const run = (cron: string) => worker.scheduled({ cron }, env);
 
 test('a schedule runs its job with the real database', async () => {
   vi.stubGlobal('fetch', fakeYahoo().fetch);
@@ -24,7 +24,7 @@ test('a job that breaks writes why in the log, and still counts as failed', asyn
 });
 
 const get = (url: string, extra: Partial<Env> = {}, init?: RequestInit) =>
-  worker.fetch(new Request(url, init) as Request<unknown, IncomingRequestCfProperties>, { ...(env as unknown as Env), ...extra });
+  worker.fetch(new Request(url, init), { ...env, ...extra });
 
 test.each(['/', '/api/base', '/api/live', '/fonts/a.woff2', '/proof', '/nothing'])('without a login %s is refused', async path => {
   const res = await get('https://soumil.example.workers.dev' + path);
@@ -36,13 +36,13 @@ test('LOCAL and FREEZE do nothing on the real address', async () => {
 });
 test('on this PC the data answers, at the frozen time when one is set', async () => {
   const res = await get('http://localhost:4321/api/live', { LOCAL: '1', FREEZE: '2026-12-17T16:18:00Z' });
-  expect((await res.json<any>()).now).toBe(Date.parse('2026-12-17T16:18:00Z'));
+  expect(((await res.json()) as any).now).toBe(Date.parse('2026-12-17T16:18:00Z'));
 });
 test('pages come from the built files', async () => {
-  const ASSETS = { fetch: async (r: Request) => new Response('file ' + new URL(r.url).pathname) } as unknown as Fetcher;
+  const ASSETS = { fetch: async (r: Request) => new Response('file ' + new URL(r.url).pathname) } as unknown as Env['ASSETS'];
   expect(await (await get('http://localhost:4321/style.css', { LOCAL: '1', ASSETS })).text()).toBe('file /style.css');
 });
 test('a fault inside gives a plain message, not its details', async () => {
-  const res = await get('http://localhost:4321/api/live', { LOCAL: '1', DB: { prepare() { throw new Error('secret detail'); } } as unknown as D1Database });
+  const res = await get('http://localhost:4321/api/live', { LOCAL: '1', DB: { prepare() { throw new Error('secret detail'); } } as unknown as Db });
   expect([res.status, await res.json()]).toEqual([500, { error: 'Something went wrong here. Try again in a minute.' }]);
 });

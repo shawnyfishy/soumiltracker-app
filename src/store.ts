@@ -1,3 +1,4 @@
+import type { Db } from './db.ts';
 import type { Close, State } from './rules.ts';
 import type { Instrument, Market } from './types.ts';
 
@@ -17,12 +18,12 @@ export type Rate = { currency: string; date: string; rate: number };
 
 const SHARE = 'symbol, code, name, full_name AS fullName, market, currency, kind, position';
 
-export async function followed(db: D1Database, m?: Market): Promise<Instrument[]> {
+export async function followed(db: Db, m?: Market): Promise<Instrument[]> {
   const q = db.prepare(`SELECT ${SHARE} FROM shares WHERE ?1 IS NULL OR market = ?1 ORDER BY market, kind DESC, position, symbol`);
   return (await q.bind(m ?? null).all<Instrument>()).results;
 }
 
-export async function follow(db: D1Database, i: Instrument): Promise<'added' | 'already' | 'full'> {
+export async function follow(db: Db, i: Instrument): Promise<'added' | 'already' | 'full'> {
   // Counting and adding in one statement, so two visitors cannot both take the last place.
   const [had, added] = await db.batch([
     db.prepare('SELECT 1 FROM shares WHERE symbol = ?1').bind(i.symbol),
@@ -36,12 +37,12 @@ export async function follow(db: D1Database, i: Instrument): Promise<'added' | '
   return had.results.length ? 'already' : added.meta.changes ? 'added' : 'full';
 }
 
-export async function unfollow(db: D1Database, symbol: string): Promise<void> {
+export async function unfollow(db: Db, symbol: string): Promise<void> {
   await db.batch(['shares', 'stars', 'quotes'].map(t => db.prepare(`DELETE FROM ${t} WHERE symbol = ?1`).bind(symbol)));
 }
 
 /** Saves closes and returns how many rows changed. A close that replaces a different one is written to the log. */
-export async function saveCloses(db: D1Database, rows: (Close & { symbol: string; source: string })[]): Promise<number> {
+export async function saveCloses(db: Db, rows: (Close & { symbol: string; source: string })[]): Promise<number> {
   if (!rows.length) return 0;
   const json = JSON.stringify(rows);
   const [, saved] = await db.batch([
@@ -67,7 +68,7 @@ export async function saveCloses(db: D1Database, rows: (Close & { symbol: string
   return saved.meta.changes;
 }
 
-export async function saveQuotes(db: D1Database, rows: QuoteRow[]): Promise<void> {
+export async function saveQuotes(db: Db, rows: QuoteRow[]): Promise<void> {
   if (!rows.length) return;
   await db.prepare(`
     INSERT OR REPLACE INTO quotes (symbol, session, price, first, high, low, volume, points, as_of, fetched_at, state, reason, held)
@@ -78,7 +79,7 @@ export async function saveQuotes(db: D1Database, rows: QuoteRow[]): Promise<void
 
 /** `points` stays as text, because the Worker only passes it on. `last` is the saved close before the price's own session. */
 export type Quote = Omit<QuoteRow, 'points'> & { points: string; last: { date: string; close: number } | null };
-export async function quotes(db: D1Database): Promise<Quote[]> {
+export async function quotes(db: Db): Promise<Quote[]> {
   const { results } = await db.prepare(`
     SELECT q.symbol, q.session, q.price, q.first, q.high, q.low, q.volume, q.points, q.as_of AS asOf, q.fetched_at AS fetchedAt,
       q.state, q.reason, q.held, c.date AS lastDate, c.close AS lastClose
@@ -91,7 +92,7 @@ export async function quotes(db: D1Database): Promise<Quote[]> {
 
 export type Condition = { session: string; state: State; reason: string; held: { price: number; at: number } | null };
 /** The state of each price, without its line through the day. */
-export async function conditions(db: D1Database, symbols: string[]): Promise<Map<string, Condition>> {
+export async function conditions(db: Db, symbols: string[]): Promise<Map<string, Condition>> {
   const { results } = await db.prepare('SELECT symbol, session, state, reason, held FROM quotes WHERE symbol IN (SELECT value FROM json_each(?1))')
     .bind(JSON.stringify(symbols)).all<any>();
   return new Map(results.map(({ symbol, ...r }) => [symbol, { ...r, held: r.held && JSON.parse(r.held) }]));
@@ -103,7 +104,7 @@ export type Mark = {
   last: { date: string; close: number; at: number } | null;
 };
 /** Changes what we say about a price and leaves the price on screen as it was. */
-export async function mark(db: D1Database, rows: Mark[]): Promise<void> {
+export async function mark(db: Db, rows: Mark[]): Promise<void> {
   if (!rows.length) return;
   await db.prepare(`
     INSERT INTO quotes (symbol, session, price, points, as_of, fetched_at, state, reason, held)
@@ -117,7 +118,7 @@ export async function mark(db: D1Database, rows: Mark[]): Promise<void> {
 }
 
 /** The newest `n` closes before `date` for each symbol, oldest first. A symbol with none gets an empty list. */
-export async function closesBefore(db: D1Database, symbols: string[], date: string, n: number): Promise<Map<string, Close[]>> {
+export async function closesBefore(db: Db, symbols: string[], date: string, n: number): Promise<Map<string, Close[]>> {
   const out = new Map<string, Close[]>(symbols.map(s => [s, []]));
   if (!symbols.length) return out;
   const { results } = await db.prepare(`
@@ -128,7 +129,7 @@ export async function closesBefore(db: D1Database, symbols: string[], date: stri
   return out;
 }
 
-export async function setStars(db: D1Database, symbols: string[]): Promise<void> {
+export async function setStars(db: Db, symbols: string[]): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM stars'),
     db.prepare(`
@@ -136,32 +137,32 @@ export async function setStars(db: D1Database, symbols: string[]): Promise<void>
       SELECT value, key FROM json_each(?1) WHERE value IN (SELECT symbol FROM shares) ORDER BY key`).bind(JSON.stringify(symbols)),
   ]);
 }
-export async function stars(db: D1Database): Promise<string[]> {
+export async function stars(db: Db): Promise<string[]> {
   return (await db.prepare('SELECT symbol FROM stars ORDER BY position').all<{ symbol: string }>()).results.map(r => r.symbol);
 }
 
-export async function saveRates(db: D1Database, rows: Rate[]): Promise<void> {
+export async function saveRates(db: Db, rows: Rate[]): Promise<void> {
   await db.prepare(`
     INSERT OR REPLACE INTO rates (currency, date, rate)
     SELECT value ->> 'currency', value ->> 'date', value ->> 'rate' FROM json_each(?1)`).bind(JSON.stringify(rows)).run();
 }
 /** The newest rate of each currency, in riyals for one unit. */
-export async function rates(db: D1Database): Promise<Record<string, { date: string; rate: number }>> {
+export async function rates(db: Db): Promise<Record<string, { date: string; rate: number }>> {
   const { results } = await db.prepare('SELECT currency, max(date) AS date, rate FROM rates GROUP BY currency').all<Rate>();
   return Object.fromEntries(results.map(({ currency, date, rate }) => [currency, { date, rate }]));
 }
 
-export async function log(db: D1Database, job: string, source: string, ok: boolean, detail: string, at = Date.now()): Promise<void> {
+export async function log(db: Db, job: string, source: string, ok: boolean, detail: string, at = Date.now()): Promise<void> {
   await db.prepare('INSERT INTO checks (at, job, source, ok, detail) VALUES (?1, ?2, ?3, ?4, ?5)').bind(at, job, source, ok ? 1 : 0, detail).run();
 }
 /** The newest log lines first. */
-export async function checks(db: D1Database, n: number): Promise<Check[]> {
+export async function checks(db: Db, n: number): Promise<Check[]> {
   const { results } = await db.prepare('SELECT at, job, source, ok, detail FROM checks ORDER BY id DESC LIMIT ?1').bind(n).all<any>();
   return results.map(r => ({ ...r, ok: !!r.ok }));
 }
 
 /** The last log line of each job and source asked for. */
-export async function newestChecks(db: D1Database, pairs: [job: string, source: string][]): Promise<Check[]> {
+export async function newestChecks(db: Db, pairs: [job: string, source: string][]): Promise<Check[]> {
   const { results } = await db.prepare(`
     SELECT c.at, c.job, c.source, c.ok, c.detail FROM json_each(?1) j
     JOIN checks c ON c.id = (SELECT max(id) FROM checks WHERE job = j.value ->> 0 AND source = j.value ->> 1)`)
@@ -170,7 +171,7 @@ export async function newestChecks(db: D1Database, pairs: [job: string, source: 
 }
 
 /** True for exactly one caller every `everyMs`. The database decides, so it holds across phones, laptops and jobs. */
-export async function claim(db: D1Database, key: string, everyMs: number, now: number): Promise<boolean> {
+export async function claim(db: Db, key: string, everyMs: number, now: number): Promise<boolean> {
   const { meta } = await db.prepare(`
     INSERT INTO claims (key, at) VALUES (?1, ?2)
     ON CONFLICT (key) DO UPDATE SET at = excluded.at WHERE claims.at <= excluded.at - ?3`).bind(key, now, everyMs).run();
@@ -178,20 +179,20 @@ export async function claim(db: D1Database, key: string, everyMs: number, now: n
 }
 
 /** When each claim starting with `prefix` was last given. */
-export async function claimed(db: D1Database, prefix: string): Promise<Map<string, number>> {
+export async function claimed(db: Db, prefix: string): Promise<Map<string, number>> {
   const { results } = await db.prepare("SELECT key, at FROM claims WHERE key LIKE ?1 || '%'").bind(prefix).all<{ key: string; at: number }>();
   return new Map(results.map(r => [r.key.slice(prefix.length), r.at]));
 }
 
 /** The newest saved close of each market's main index, or null before the first one. Markets we do not follow are absent. */
-export async function closedThrough(db: D1Database): Promise<Partial<Record<Market, string | null>>> {
+export async function closedThrough(db: Db): Promise<Partial<Record<Market, string | null>>> {
   const { results } = await db.prepare(`
     SELECT market, (SELECT max(date) FROM closes WHERE symbol = s.symbol) AS date FROM shares s WHERE kind = 'index' AND position = 0`).all<any>();
   return Object.fromEntries(results.map(r => [r.market, r.date]));
 }
 
 /** Writes 13 months of closes and the usual daily volume for a market as ready-made text, so the Worker never reads the rows. */
-export async function rebuild(db: D1Database, m: Market): Promise<void> {
+export async function rebuild(db: Db, m: Market): Promise<void> {
   await db.batch([db.prepare(HISTORY_SQL).bind(m), db.prepare(USUAL_SQL).bind(m)]);
 }
 /** Kept as text so scripts/first-load.mjs runs the same statements, with ?1 as the market. */
@@ -214,10 +215,10 @@ export const USUAL_SQL = `
       ) WHERE k BETWEEN 2 AND 64 AND volume > 0 GROUP BY symbol
     )`;
 
-export async function putBlob(db: D1Database, key: string, body: string): Promise<void> {
+export async function putBlob(db: Db, key: string, body: string): Promise<void> {
   await db.prepare('INSERT OR REPLACE INTO blobs (key, body) VALUES (?1, ?2)').bind(key, body).run();
 }
-export async function blob(db: D1Database, key: string): Promise<string | null> {
+export async function blob(db: Db, key: string): Promise<string | null> {
   return db.prepare('SELECT body FROM blobs WHERE key = ?1').bind(key).first<string>('body');
 }
 
@@ -225,7 +226,7 @@ export async function blob(db: D1Database, key: string): Promise<string | null> 
  * Another source says the close for `date` is different. It goes, so nothing is worked out from it,
  * and if it is the price on screen, the close before it is shown instead.
  */
-export async function dispute(db: D1Database, symbol: string, date: string, reason: string): Promise<void> {
+export async function dispute(db: Db, symbol: string, date: string, reason: string): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM closes WHERE symbol = ?1 AND date = ?2').bind(symbol, date),
     db.prepare(`
@@ -238,17 +239,17 @@ export async function dispute(db: D1Database, symbol: string, date: string, reas
 }
 
 /** Forgets log lines older than `before`. */
-export async function prune(db: D1Database, before: number): Promise<void> {
+export async function prune(db: Db, before: number): Promise<void> {
   await db.prepare('DELETE FROM checks WHERE at < ?1').bind(before).run();
 }
 
 /** Several ready-made texts at once. A key with nothing saved is absent. */
-export async function texts(db: D1Database, prefix: string): Promise<Map<string, string>> {
+export async function texts(db: Db, prefix: string): Promise<Map<string, string>> {
   const { results } = await db.prepare("SELECT key, body FROM blobs WHERE key LIKE ?1 || ':%' ORDER BY key").bind(prefix).all<{ key: string; body: string }>();
   return new Map(results.map(r => [r.key.slice(prefix.length + 1), r.body]));
 }
 /** The last period covered by each set of property figures, without reading the figures. */
-export async function periods(db: D1Database): Promise<Map<string, string>> {
+export async function periods(db: Db): Promise<Map<string, string>> {
   const { results } = await db.prepare("SELECT key, body ->> '$.through' AS through FROM blobs WHERE key LIKE 'property:%'").all<{ key: string; through: string | null }>();
   return new Map(results.filter(r => r.through).map(r => [r.key.slice(9), r.through!]));
 }

@@ -12,7 +12,7 @@ const deps = (env: Env, frozen?: string): Deps => ({
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 
 export default {
-  async fetch(req, env): Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     if (!(await requireUser(req, env))) return new Response('This page is private.', { status: 403, headers: PRIVATE });
     const { pathname } = new URL(req.url);
     try {
@@ -24,7 +24,7 @@ export default {
       return Response.json({ error: 'Something went wrong here. Try again in a minute.' }, { status: 500, headers: PRIVATE });
     }
   },
-  async scheduled(event, env) {
+  async scheduled(event: { cron: string }, env: Env) {
     try {
       const job = JOBS[event.cron];
       if (!job) throw new Error('No job for this schedule');
@@ -34,4 +34,4 @@ export default {
       throw e;
     }
   },
-} satisfies ExportedHandler<Env>;
+};

@@ -1,5 +1,6 @@
 // Fills a database with the prices the approved mockup was drawn from (17 December 2026, 19:18 in Doha).
 // Used by the tests and by `npm run seed` for this PC. Never run against the real app.
+import type { Db } from '../src/db.ts';
 import { INDEXES, START } from '../src/list.ts';
 import { follow, putBlob, rebuild, saveCloses, saveQuotes, saveRates, setStars, type QuoteRow } from '../src/store.ts';
 import { MARKETS } from '../src/types.ts';
@@ -8,7 +9,7 @@ export const TAKEN = Date.parse('2026-12-17T16:18:00Z');
 const TODAY = '2026-12-17', MIDNIGHT = Date.parse('2026-12-17T00:00:00+03:00'), SOURCE = 'Yahoo Finance';
 type Day = { t: number[]; v: number[]; o: number; h: number; l: number };
 
-export async function seedFromMockup(db: D1Database, D: any, homes: { dubai: string; india: string; abuDhabi: string }): Promise<void> {
+export async function seedFromMockup(db: Db, D: any, homes: { dubai: string; india: string; abuDhabi: string }): Promise<void> {
   const shares = (D.shares as any[]).map(s => {
     const i = START.find(x => x.code === s.s);
     if (!i) throw new Error(`${s.s} is not in the starting list`);
