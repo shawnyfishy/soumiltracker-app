@@ -62,3 +62,11 @@ describe('the built function', () => {
     expect(res.status).toBe(500);
   });
 });
+
+describe('vercel.json', () => {
+  test('runs the function in Mumbai, next to the Turso database', () => {
+    // Launch day: the function ran in Washington (Vercel's default) and the database sits in Mumbai, so each of
+    // the several database trips in a request crossed the world twice: 1.5 to 3 seconds a request.
+    expect(JSON.parse(readFileSync('vercel.json', 'utf8')).regions).toEqual(['bom1']);
+  });
+});
