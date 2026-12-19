@@ -195,16 +195,22 @@ export async function closedThrough(db: Db): Promise<Partial<Record<Market, stri
 export async function rebuild(db: Db, m: Market): Promise<void> {
   await db.batch([db.prepare(HISTORY_SQL).bind(m), db.prepare(USUAL_SQL).bind(m)]);
 }
-/** Kept as text so scripts/first-load.mjs runs the same statements, with ?1 as the market. */
+/**
+ * Kept as text so scripts/first-load.mjs runs the same statements, with ?1 as the market. The days are put in order
+ * by a window, not by an ORDER BY inside json_group_array: Turso's server cannot read that form and refuses the
+ * statement, though the SQLite on this PC runs it (`npm run check:sql` reads every statement as Turso does).
+ */
 export const HISTORY_SQL = `
     INSERT OR REPLACE INTO blobs (key, body)
     WITH rows AS (
       SELECT c.symbol, c.date, c.close FROM closes c JOIN shares s ON s.symbol = c.symbol WHERE s.market = ?1
+    ), lines AS (
+      SELECT symbol, row_number() OVER w AS k,
+        json_group_array(json_array(date, close)) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS line
+      FROM rows WHERE date >= (SELECT date(max(date), '-13 months') FROM rows)
+      WINDOW w AS (PARTITION BY symbol ORDER BY date)
     )
-    SELECT 'history:' || ?1, json_group_object(symbol, json(line)) FROM (
-      SELECT symbol, json_group_array(json_array(date, close) ORDER BY date) AS line FROM rows
-      WHERE date >= (SELECT date(max(date), '-13 months') FROM rows) GROUP BY symbol
-    )`;
+    SELECT 'history:' || ?1, json_group_object(symbol, json(line)) FROM lines WHERE k = 1`;
 // A usual day is the average of the 63 sessions before the newest, about three months, as the approved screens had it.
 export const USUAL_SQL = `
     INSERT OR REPLACE INTO blobs (key, body)
@@ -279,6 +285,15 @@ export async function saveNewer(db: Db, key: string, body: string): Promise<void
  * asked for. A share that has only the closes of its first few days counts: those come from the timed jobs and
  * the visits, not from a year of history.
  */
+/** Markets that have closes but no history for the screens: the closes were saved and the rebuild after them failed. */
+export async function marketsWithoutHistory(db: Db): Promise<Market[]> {
+  const { results } = await db.prepare(`
+    SELECT DISTINCT s.market FROM shares s
+    WHERE NOT EXISTS (SELECT 1 FROM blobs WHERE key = 'history:' || s.market)
+      AND EXISTS (SELECT 1 FROM closes WHERE symbol = s.symbol) ORDER BY s.market`).all<{ market: Market }>();
+  return results.map(r => r.market);
+}
+
 export async function missingHistory(db: Db, before: string): Promise<(Instrument & { tried: number | null })[]> {
   const { results } = await db.prepare(`
     SELECT ${SHARE}, c.at AS tried FROM shares s LEFT JOIN claims c ON c.key = 'history:' || s.symbol

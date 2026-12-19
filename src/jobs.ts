@@ -4,7 +4,7 @@ import { FeedDown, fetchChart, fetchShares, type Chart } from './feeds/yahoo.ts'
 import { YAHOO, readMarket, type Deps } from './prices.ts';
 import { DATA_DUBAI, importDubai } from './property/dubai.ts';
 import { agrees, cleanBars } from './rules.ts';
-import { addCloses, claim, claimAt, closesBefore, dispute, log, missingHistory, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
+import { addCloses, claim, claimAt, closesBefore, dispute, log, marketsWithoutHistory, missingHistory, prune, rates, rebuild, saveCloses, saveRates } from './store.ts';
 import type { Instrument, Market } from './types.ts';
 import type { RawBar } from './feeds/yahoo.ts';
 import type { Close } from './rules.ts';
@@ -66,6 +66,18 @@ export async function fillHistory(d: Deps, most: number): Promise<boolean> {
   }
   if (missed.length) await log(d.db, 'history', YAHOO, false, `No year of closes came back for ${missed.join(', ')}. Asking again in an hour`);
   return due.length > most;
+}
+
+/**
+ * Rebuilds the history the screens read for each market that has closes but none. The year of a share is saved
+ * before its market is rebuilt, so when the rebuild fails the share counts as loaded and nothing else rebuilds it:
+ * on launch day every share stayed off the screens that way. One small read per visit when all is in place.
+ * Returns true when it rebuilt one, because the page read the share list alongside this visit and should ask again.
+ */
+export async function healHistory(d: Deps): Promise<boolean> {
+  const missing = await marketsWithoutHistory(d.db);
+  for (const m of missing) await rebuild(d.db, m);
+  return missing.length > 0;
 }
 
 /**

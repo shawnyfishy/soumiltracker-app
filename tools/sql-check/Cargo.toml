@@ -1,0 +1,12 @@
+[package]
+name = "sql-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The parser Turso's server runs every statement through before SQLite sees it. A statement it cannot read is
+# refused online with SQL_PARSE_ERROR, even when the SQLite on this PC runs it.
+[dependencies]
+sqlite3-parser = { package = "libsql-sqlite3-parser", version = "=0.13.0", default-features = false, features = ["YYNOERRORRECOVERY"] }
+fallible-iterator = "0.3"
+serde_json = "1"

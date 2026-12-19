@@ -1,6 +1,6 @@
 import { lastSession } from './calendar.ts';
 import { FeedDown, fetchChart, searchShares } from './feeds/yahoo.ts';
-import { fillHistory, fillRate, loadHistory, PER_VISIT_HISTORY } from './jobs.ts';
+import { fillHistory, fillRate, healHistory, loadHistory, PER_VISIT_HISTORY } from './jobs.ts';
 import { codeOf, CURRENCY, marketOf, shortName } from './list.ts';
 import { refresh } from './live.ts';
 import { readMarket, type Deps } from './prices.ts';
@@ -56,7 +56,8 @@ async function base(req: Request, { db }: Deps): Promise<Response> {
 async function live(d: Deps): Promise<Response> {
   // Prices first. Then, while some shares have no history yet (the first days after launch), a few more.
   await fillRate(d);
-  const more = (await refresh(d)) || (await fillHistory(d, PER_VISIT_HISTORY));
+  const healed = await healHistory(d);
+  const more = (await refresh(d)) || (await fillHistory(d, PER_VISIT_HISTORY)) || healed;
   const [list, shares, starred] = await Promise.all([quotes(d.db), followed(d.db), stars(d.db)]);
   const market = new Map(shares.map(i => [i.symbol, i.market])), from = await sources(d, list, market);
   const rows = list.filter(q => market.has(q.symbol)).map(({ points, ...q }) => {

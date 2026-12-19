@@ -166,6 +166,26 @@ describe('a year of closes for shares that have none', () => {
     expect(await closes('QNBK.QA')).toBeGreaterThan(190);
     expect(await db.prepare("SELECT close FROM closes WHERE symbol = 'QNBK.QA' AND date = '2026-12-16'").first<number>('close')).toBe(99.5);
   });
+  test('closes saved without the history the screens read are shown after the next visit', async () => {
+    // Launch day on Turso: each year of closes was saved, then the history rebuild was refused, and since the
+    // closes were in, nothing ever rebuilt it. Every share stayed off the screens.
+    await followSix();
+    await fillHistory(d, 6);
+    await db.prepare("DELETE FROM blobs WHERE key LIKE 'history:%' OR key LIKE 'usual:%'").run();
+    const visit = (await (await api(new Request('http://localhost/api/live'), d)).json()) as Live;
+    // The page read the share list alongside this visit, before the rebuild: it is told to ask again at once.
+    expect(visit.more).toBe(true);
+    const base = (await (await api(new Request('http://localhost/api/base'), d)).json()) as { history: Record<string, unknown[]> };
+    expect(Object.keys(base.history).sort()).toEqual([...SIX].sort());
+    expect(base.history['QNBK.QA'].length).toBeGreaterThan(190);
+  });
+  test('a visit with every history in place rebuilds nothing', async () => {
+    await followSix();
+    await fillHistory(d, 6);
+    await putBlob(db, 'history:Qatar', '{"kept":[]}');
+    await api(new Request('http://localhost/api/live'), d);
+    expect(await blob(db, 'history:Qatar')).toBe('{"kept":[]}');
+  });
   test('the daily job loads all that are missing', async () => {
     await followSix();
     const { dailyJob } = await import('../src/jobs.ts');

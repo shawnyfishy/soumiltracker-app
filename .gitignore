@@ -4,5 +4,6 @@ dist
 .superpowers
 *.log
 .vercel
+tools/sql-check/target
 .data
 .env

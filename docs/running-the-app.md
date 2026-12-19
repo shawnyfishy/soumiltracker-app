@@ -26,7 +26,7 @@ Do these in order. Steps 2 to 5 need you in the Vercel dashboard; nothing here c
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
    Don't add `LOCAL` or `FREEZE`. Those two are for this PC only: one skips the password, the other stops the clock.
-6. **Check the code.** `npm test`, `npm run check` and `npm run test:browser` must all pass.
+6. **Check the code.** `npm test`, `npm run check`, `npm run check:sql` and `npm run test:browser` must all pass. `check:sql` reads every database statement the app sends with the parser Turso's server uses, which refuses some SQL the tests' SQLite runs; it needs Rust (rustup.rs).
 7. **Deploy.** Push `main` to GitHub, or press **Redeploy** in Vercel. The first request sets up the database by itself: the tables, the starting list of shares, and the India and Abu Dhabi home figures.
 8. **Check that the free sources answer from Vercel.** Done on 19 December 2026. The first deploy had a private `/proof` page that asked each free source once from Vercel's servers: Qatar shares, the Qatar index, Dubai shares and the Dubai home figures all answered with their latest dates. The S&P 500 cross-check answers once `FRED_KEY` is set. `/proof` was then taken out of the code, because it names the sources.
 9. **A year of prices.** This loads by itself, also on a trading day. The rupee rate comes with the first visit. Each visit loads 6 shares, and the daily job at 04:00 UTC loads the rest, so give it a day. Expect about 244 closes per Qatar share and about 197 per Dubai share. The three Gulf indexes get no history: Yahoo keeps none for them, so the app saves its own from the first day. Dubai has no past Fridays.

@@ -14,6 +14,7 @@
     "import:india": "node --env-file-if-exists=.env scripts/import-property.mjs india",
     "import:abudhabi": "node --env-file-if-exists=.env scripts/import-property.mjs abuDhabi",
     "check": "tsc --noEmit && node scripts/check-web.mjs",
+    "check:sql": "node scripts/check-sql.mjs",
     "fill-gaps": "node --env-file-if-exists=.env scripts/fill-gaps.mjs"
   },
   "devDependencies": {
