@@ -41,18 +41,18 @@ describe('what Vercel is given', () => {
       },
     });
   });
-  test('the API and /proof go to the function; everything else is a file', () => {
+  test('the API goes to the function; everything else is a file', () => {
     const api = config.routes[1], re = new RegExp(api.src);
     expect(api.dest).toBe('/api?__path=/$1');
-    for (const p of ['/api', '/api/live', '/api/jobs/india/1', '/api/shares/%5EGSPC', '/proof']) expect(re.test(p), p).toBe(true);
-    for (const p of ['/', '/app.js', '/apix', '/proofs', '/fonts/a.woff2']) expect(re.test(p), p).toBe(false);
+    for (const p of ['/api', '/api/live', '/api/jobs/india/1', '/api/shares/%5EGSPC']) expect(re.test(p), p).toBe(true);
+    for (const p of ['/', '/app.js', '/apix', '/proof', '/proofs', '/fonts/a.woff2']) expect(re.test(p), p).toBe(false);
     expect(config.routes[2]).toEqual({ handle: 'filesystem' });
   });
 });
 
 describe('the built function', () => {
   test('answers without the password with nothing but a refusal, before touching the database', async () => {
-    for (const path of ['/api/base', '/api/live', '/api?__path=/api/live', '/proof']) {
+    for (const path of ['/api/base', '/api/live', '/api?__path=/api/live']) {
       const res = await fetch(base + path);
       expect([path, res.status, res.headers.get('cache-control')]).toEqual([path, 401, 'private, no-store']);
     }

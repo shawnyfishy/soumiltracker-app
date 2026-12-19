@@ -2,7 +2,6 @@ import { api } from './api.ts';
 import { isLocal, login, sameOrigin, signedIn } from './auth.ts';
 import type { Db } from './db.ts';
 import { JOBS } from './jobs.ts';
-import { proof } from './proof.ts';
 import { SCHEDULE } from './schedule.ts';
 import { start, type Homes } from './start.ts';
 import { log } from './store.ts';
@@ -72,7 +71,6 @@ export async function handle(raw: Request, env: Env, homes?: Homes): Promise<Res
     if (!(await signedIn(req, env, Date.now()))) return said(401, 'Sign in first.');
     await ready(env, homes);
     if (pathname.startsWith('/api/')) return await api(req, deps(env, isLocal(req, env) ? env.FREEZE : undefined));
-    if (pathname === '/proof') return Response.json(await proof(fetch, env.FRED_KEY), { headers: PRIVATE });
     return said(404, 'Not found.');
   } catch (e) {
     console.error(e);

@@ -58,10 +58,17 @@ describe('the timed jobs', () => {
 });
 
 describe('private', () => {
-  test.each(['/api/base', '/api/live', '/api/find?q=qnb', '/proof', '/api/stars'])('without the password %s gives nothing', async path => {
+  test.each(['/api/base', '/api/live', '/api/find?q=qnb', '/api/stars'])('without the password %s gives nothing', async path => {
     const res = await get(APP + path);
     expect([res.status, res.headers.get('Cache-Control')]).toEqual([401, 'private, no-store']);
     expect(await res.text()).not.toMatch(/QNB|share|symbol/i);
+  });
+  test('the launch check at /proof is gone, also when signed in', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => { throw new TypeError('no outside requests in tests'); }) as typeof fetch;
+    try {
+      expect((await get(APP + '/proof', { Cookie: await signIn() })).status).toBe(404);
+    } finally { globalThis.fetch = real; }
   });
   test('after signing in the prices answer', async () => {
     const res = await get(APP + '/api/live', { Cookie: await signIn() });

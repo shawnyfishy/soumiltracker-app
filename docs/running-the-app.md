@@ -8,7 +8,7 @@ The app is one Vercel project with one Turso database. It reads Yahoo Finance, t
 
 Do these in order. Steps 2 to 5 need you in the Vercel dashboard; nothing here can do them for you. Button names may differ a little from what is written here.
 
-1. **The code on `main`.** Vercel puts the `main` branch live. The Vercel version of the app is on the `to-vercel` branch until it is merged into `main`.
+1. **The code on `main`.** Vercel puts the `main` branch live, and every push to `main` deploys again.
 2. **The project.** In Vercel, add a new project from the GitHub repository `soumiltracker-app`. Leave the framework as "Other" and every build setting as it is: `vercel.json` sets them. Vercel deploys it at once. That copy can't sign anyone in until steps 3 to 5 are done and you redeploy in step 7.
 3. **The database.** In the project, open **Storage**, create a **Turso** database from the Marketplace and connect it to this project, for **Production** only. Leave the name prefix empty. That gives the project `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Pick the region nearest Doha that Turso offers (Mumbai, if it is in the list). Then in **Settings, Functions**, set the function region to the same city. The two must be in the same place; which place matters less.
 4. **The FRED key.** Make a free account at fred.stlouisfed.org and ask for an API key. It checks the S&P 500 close against a second source every day. Without it, that check is skipped.
@@ -28,7 +28,7 @@ Do these in order. Steps 2 to 5 need you in the Vercel dashboard; nothing here c
    Don't add `LOCAL` or `FREEZE`. Those two are for this PC only: one skips the password, the other stops the clock.
 6. **Check the code.** `npm test`, `npm run check` and `npm run test:browser` must all pass.
 7. **Deploy.** Push `main` to GitHub, or press **Redeploy** in Vercel. The first request sets up the database by itself: the tables, the starting list of shares, and the India and Abu Dhabi home figures.
-8. **Check that the free sources answer from Vercel.** Open the live address, sign in, then open `/proof`. Every row needs status 200 and a recent date. Then remove `/proof`: delete `src/proof.ts` and `test/proof.test.ts`, the `/proof` line in `src/app.ts`, `|proof` in the `API` pattern in `scripts/build.mjs`, and the `/proof` cases in `test/app.test.ts` and `test/build.test.ts`. Run `npm test`, commit and deploy again.
+8. **Check that the free sources answer from Vercel.** Done on 19 December 2026. The first deploy had a private `/proof` page that asked each free source once from Vercel's servers: Qatar shares, the Qatar index, Dubai shares and the Dubai home figures all answered with their latest dates. The S&P 500 cross-check answers once `FRED_KEY` is set. `/proof` was then taken out of the code, because it names the sources.
 9. **A year of prices.** This loads by itself, also on a trading day. The rupee rate comes with the first visit. Each visit loads 6 shares, and the daily job at 04:00 UTC loads the rest, so give it a day. Expect about 244 closes per Qatar share and about 197 per Dubai share. The three Gulf indexes get no history: Yahoo keeps none for them, so the app saves its own from the first day. Dubai has no past Fridays.
 10. **Dubai property** loads itself the next morning.
 11. **Check from outside.** In a private window, open the live address: it must show only the password screen. `/api/base` must say `{"error":"Sign in first."}`. Then sign in on a phone and a laptop and check that the app opens on both. A sign-in lasts 180 days on each device.

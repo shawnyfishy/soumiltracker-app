@@ -42,7 +42,7 @@ export const HEADERS = {
 };
 // The prices, the password and the jobs go to the function, with the path kept in __path in case Vercel hands
 // the function the rewritten address. Everything else is a file.
-export const API = '^/(api(?:/.*)?|proof)$';
+export const API = '^/(api(?:/.*)?)$';
 
 const VERCEL = '.vercel/output', FN = VERCEL + '/functions/api.func';
 rmSync(VERCEL, { recursive: true, force: true });
